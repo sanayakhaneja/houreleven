@@ -13,7 +13,8 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(()
 class App {
   state = {
     page: 'heat-meter',
-    rcCity: 'New York', rcPlace: null, rcQuery: '', rcSpan: '1 year', rcUnit: 'celsius', rcSource: 'openmeteo', rcSet: null,
+    rcCity: 'New York', rcPlace: null, rcQuery: '', rcSpan: '1 year', rcUnit: 'celsius', rcSource: 'openmeteo',
+    pkCont: '', pkIso: '', // how far the place picker is drilled down: neither = continents, pkCont = countries, both = cities
     rcData: [], rcMode: '', rcStoredName: '', rcStoredKm: 0, rcSavedAt: 0, rcLoading: true, rcError: null,
     rkSel: null, rkZoom: null, rkQuery: '', rkMsg: '', rkSet: null,
     lang: 'en', translating: false,
@@ -181,7 +182,7 @@ class App {
   }
 
   countryName(iso) {
-    try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(iso) || iso; } catch (e) { return iso; }
+    try { return (new Intl.DisplayNames(['en'], { type: 'region' }).of(iso) || iso).replace(/ SAR China$/, ''); } catch (e) { return iso; }
   }
 
   heatIndex() {
@@ -215,12 +216,12 @@ class App {
     const q = this.heatNorm(String(query || '').split(',')[0]);
     if (!q) return null;
     const idx = this.heatIndex();
-    const out = (name, iso, lat, lon, pop) => { const country = this.countryName(iso); return { name: (name + (country ? ', ' + country : '')).toLowerCase(), lat: lat, lon: lon, country: country, pop: pop || 0 }; };
+    const out = (name, iso, lat, lon, pop) => { const country = this.countryName(iso); return { name: (name + (country ? ', ' + country : '')).toLowerCase(), lat: lat, lon: lon, country: country, iso: iso, pop: pop || 0 }; };
     if (idx[q]) { const c = idx[q]; return out(c[0], c[1], c[2], c[3], c[4]); }
     const gz = this.heatDb.gazetteer;
     let hit = gz.find((g) => this.heatNorm(g[0]) === q);
     if (!hit && q.length >= 4) hit = gz.find((g) => this.heatNorm(g[0]).indexOf(q) === 0);
-    if (hit) return out(hit[0], hit[1], hit[2], hit[3], hit[4] * 1000);
+    if (hit) return out(hit[0], hit[1], hit[2], hit[3], hit[4]);
     if (q.length >= 4) { const k = Object.keys(idx).find((n) => n.indexOf(q) === 0); if (k) { const c = idx[k]; return out(c[0], c[1], c[2], c[3], c[4]); } }
     return null;
   }
@@ -241,16 +242,16 @@ class App {
   }
 
   heatCacheGet(key) {
-    try { const all = JSON.parse(localStorage.getItem('sk_heat_cache') || '{}'); return all[key] || null; } catch (e) { return null; }
+    try { const all = JSON.parse(localStorage.getItem('he_heat_era5') || '{}'); return all[key] || null; } catch (e) { return null; }
   }
 
   heatCachePut(key, data) {
     try {
-      const all = JSON.parse(localStorage.getItem('sk_heat_cache') || '{}');
+      const all = JSON.parse(localStorage.getItem('he_heat_era5') || '{}');
       all[key] = { t: Date.now(), d: data.map((x) => [x.label, Math.round(x.c * 100) / 100, x.n]) };
       const keys = Object.keys(all).sort((a, b) => all[b].t - all[a].t);
       keys.slice(40).forEach((k) => { delete all[k]; });
-      localStorage.setItem('sk_heat_cache', JSON.stringify(all));
+      localStorage.setItem('he_heat_era5', JSON.stringify(all));
     } catch (e) {}
   }
 
@@ -266,7 +267,7 @@ class App {
       .then((j) => {
         if (j.results && j.results[0]) {
           const r0 = j.results[0];
-          finish({ name: (r0.name + (r0.country ? ', ' + r0.country : '')).toLowerCase(), lat: r0.latitude, lon: r0.longitude, country: r0.country || '', pop: r0.population || 0 });
+          finish({ name: (r0.name + (r0.country ? ', ' + r0.country : '')).toLowerCase(), lat: r0.latitude, lon: r0.longitude, country: r0.country || '', iso: r0.country_code || '', pop: r0.population || 0 });
         } else local();
       })
       .catch(() => { this.geoDown = Date.now(); local(); });
@@ -278,9 +279,14 @@ class App {
     if (!q) return;
     this.setState({ rcLoading: true, rcError: null });
     this.geocode(q, (p) => {
-      if (p) this.setState({ rcPlace: p, rcCity: null }, () => this.loadRc());
+      if (p) this.goTo(p);
       else this.setState({ rcError: "couldn't find that place — try another spelling?", rcLoading: false });
     });
+  }
+
+  dayLabel(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + y;
   }
 
   fmtDate(d) {
@@ -311,7 +317,7 @@ class App {
     }
     const url = 'https://archive-api.open-meteo.com/v1/archive?latitude=' + city.lat + '&longitude=' + city.lon
       + '&start_date=' + this.fmtDate(start) + '&end_date=' + this.fmtDate(end)
-      + '&daily=temperature_2m_mean&timezone=auto';
+      + '&daily=temperature_2m_mean&timezone=auto&models=era5'; // ERA5 alone: the default blend changes model in 2017, which puts a false step in long records
     return fetch(url).then((r) => r.json()).then((json) => {
       if (!json.daily || !json.daily.time) throw new Error('no data');
       return { times: json.daily.time, temps: json.daily.temperature_2m_mean };
@@ -320,75 +326,81 @@ class App {
 
   rcLocation() {
     if (this.state.rcPlace) return this.state.rcPlace;
-    return this.rcCities.find((c) => c.name === this.state.rcCity) || this.state.rcPicked || this.rcCities[0]; // rcPicked: a city dealt by New cities
+    return this.rcCities.find((c) => c.name === this.state.rcCity) || this.rcCities[0];
   }
 
-  loadRc() {
+  // A finished series from this browser's own copy, or null. ERA5's free service counts one long request as
+  // hundreds of calls, so nothing is asked for twice, and a long record also answers the shorter timespans.
+  rcFromCache(source, city, span) {
+    const day = (t) => new Date(t).toDateString();
+    const fresh = (e) => (span.bucket === 'year' ? new Date(e.t).getFullYear() === new Date().getFullYear() : day(e.t) === day(Date.now()));
+    const list = span.bucket === 'year' ? this.rcSpans.filter((s) => s.bucket === 'year' && s.years >= span.years) : [span];
+    for (const s of list) {
+      const e = this.heatCacheGet(this.rcKey(source, city, s));
+      if (e && e.d && e.d.length && fresh(e)) return e.d.map((x) => ({ label: x[0], c: x[1], n: x[2] })).slice(span.years ? -span.years : 0);
+    }
+    return null;
+  }
+
+  rcKey(source, city, span) {
+    return source + '|' + Number(city.lat).toFixed(2) + ',' + Number(city.lon).toFixed(2) + '|' + span.label;
+  }
+
+  // one live archive's daily readings, averaged into weeks or whole years
+  async rcFromLive(source, city, span) {
+    const end = new Date(Date.now() - 6 * 86400000);
+    let start = new Date(end.getTime() - (span.bucket === 'year' ? (span.years + 1) * 366 : span.days) * 86400000);
+    const floor = new Date(source === 'nasa' ? '1981-01-01' : '1940-01-01');
+    if (start < floor) start = floor;
+    const timeout = new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), 15000));
+    const { times, temps } = await Promise.race([this.fetchSeries(source, city, start, end), timeout]);
+    const buckets = new Map();
+    times.forEach((t, i) => {
+      if (temps[i] == null) return;
+      const key = span.bucket === 'week' ? this.dayLabel(times[i - i % 7]) : t.slice(0, 4); // a week is named by its first day
+      const b = buckets.get(key) || { label: key, sum: 0, n: 0 };
+      b.sum += temps[i];
+      b.n++;
+      buckets.set(key, b);
+    });
+    // whole years only, and no stray day at the end posing as a week
+    let data = [...buckets.values()].map((b) => ({ label: b.label, c: b.sum / b.n, n: b.n })).filter((d) => d.n >= (span.bucket === 'year' ? 360 : 4));
+    if (span.years) data = data.slice(-span.years);
+    if (!data.length) throw new Error('empty');
+    this.heatCachePut(this.rcKey(source, city, span), data);
+    return data;
+  }
+
+  // chosen archive first, then the other one, then the record stored in the page
+  async loadRc() {
     const token = ++this.rcToken;
     const city = this.rcLocation();
     const span = this.rcSpans.find((s) => s.label === this.state.rcSpan);
     if (!city || !span) return;
-    const end = new Date(Date.now() - 6 * 86400000);
-    const fetchDays = span.bucket === 'year' ? (span.years + 1) * 366 : span.days;
-    let start = new Date(end.getTime() - fetchDays * 86400000);
-    const source = this.state.rcSource || 'openmeteo';
-    const floor = new Date(source === 'nasa' ? '1981-01-01' : '1940-01-01');
-    if (start < floor) start = floor;
+    const chosen = this.state.rcSource;
+    const order = [chosen, chosen === 'nasa' ? 'openmeteo' : 'nasa'];
+    this.down = this.down || {}; // when each archive last refused; it is left alone for a minute
+    const show = (data, used) => this.setState({ rcData: data, rcUsed: used, rcLoading: false, rcError: null, rcMode: 'live', rcStoredName: '', rcStoredKm: 0 });
     this.setState({ rcLoading: true, rcError: null });
-    const cacheKey = source + '|' + Number(city.lat).toFixed(2) + ',' + Number(city.lon).toFixed(2) + '|' + span.label;
-    const liveDown = this.rcLiveDown && Date.now() - this.rcLiveDown < 300000;
-    const fallback = () => {
-      if (token !== this.rcToken) return;
-      const saved = this.heatCacheGet(cacheKey);
-      if (saved && saved.d && saved.d.length) {
-        this.setState({ rcData: saved.d.map((x) => ({ label: x[0], c: x[1], n: x[2] })), rcLoading: false, rcError: null, rcMode: 'saved', rcStoredName: '', rcStoredKm: 0, rcSavedAt: saved.t });
-        return;
-      }
-      const st = this.storedSeries(city, span);
-      if (st) { this.setState({ rcData: st.data, rcLoading: false, rcError: null, rcMode: 'stored', rcStoredName: st.name, rcStoredKm: st.km }); return; }
-      const nStored = this.heatDb ? this.heatDb.cities.length : 0;
-      this.setState({ rcData: [], rcLoading: false, rcMode: '', rcError: nStored
-        ? 'the live weather archive can\'t be reached from this page, and ' + String(city.name).split(',')[0] + ' is not among the ' + nStored + ' stored cities — try a nearby large city.'
-        : 'could not reach the weather archive — try again in a moment.' });
-    };
-    if (liveDown && this.heatDb) { fallback(); return; }
-    const timeout = new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), 15000));
-    Promise.race([this.fetchSeries(source, city, start, end), timeout])
-      .then((series) => {
-        if (token !== this.rcToken) return;
-        const times = series.times;
-        const temps = series.temps;
-        const buckets = {};
-        const order = [];
-        for (let i = 0; i < times.length; i++) {
-          if (temps[i] == null) continue;
-          let key;
-          if (span.bucket === 'day') key = times[i];
-          else if (span.bucket === 'week') key = times[i].slice(0, 4) + ' w' + String(Math.ceil((i + 1) / 7)).padStart(2, '0');
-          else if (span.bucket === 'month') key = times[i].slice(0, 7);
-          else key = times[i].slice(0, 4);
-          if (!buckets[key]) { buckets[key] = { sum: 0, n: 0 }; order.push(key); }
-          buckets[key].sum += temps[i];
-          buckets[key].n++;
-        }
-        const data = order.map((k) => ({ label: k, c: buckets[k].sum / buckets[k].n, n: buckets[k].n }));
-        let clean = data;
-        if (span.bucket === 'year') {
-          // keep only complete calendar years (drop the partial earliest + the in-progress current year)
-          clean = data.filter((d) => d.n >= 360);
-          // keep the most recent `years` of them
-          if (clean.length > span.years) clean = clean.slice(clean.length - span.years);
-        }
-        if (!clean.length) throw new Error('empty');
+    for (const source of order) {
+      const have = this.rcFromCache(source, city, span);
+      if (have) { show(have, source); return; }
+      if (Date.now() - (this.down[source] || 0) < 60000) continue;
+      try {
+        const data = await this.rcFromLive(source, city, span);
+        this.down[source] = 0;
         this.rcLiveDown = 0;
-        this.heatCachePut(cacheKey, clean);
-        this.setState({ rcData: clean, rcLoading: false, rcMode: 'live', rcStoredName: '', rcStoredKm: 0 });
-      })
-      .catch(() => {
+        if (token === this.rcToken) show(data, source);
+        return;
+      } catch (e) {
+        this.down[source] = Date.now();
         if (token !== this.rcToken) return;
-        this.rcLiveDown = Date.now();
-        fallback();
-      });
+      }
+    }
+    this.rcLiveDown = Date.now();
+    const st = this.storedSeries(city, span);
+    if (st) { this.setState({ rcData: st.data, rcLoading: false, rcError: null, rcMode: 'stored', rcStoredName: st.name, rcStoredKm: st.km }); return; }
+    this.setState({ rcData: [], rcLoading: false, rcMode: '', rcError: 'the weather archives are not answering right now, and ' + this.placeLabel(city.name).split(',')[0] + ' has no stored record — try again in a minute, or pick a nearby large city.' });
   }
 
   tempColor(c) {
@@ -415,14 +427,164 @@ class App {
     return '#b8dbca';
   }
 
-  rcShuffle() {
-    const extra = Object.keys(this.rkExtra.cities).filter((k) => k !== 'Antarctica').map((k) => ({ name: k, lat: this.rkExtra.cities[k][0], lon: this.rkExtra.cities[k][1] }));
+  // ---- place picker: continent, then country, then city ----
+  // Every place the picker offers, biggest first: the stored cities plus the gazetteer (see heat-data.js for the rule)
+  places() {
+    if (this.placeList) return this.placeList;
+    this.contByIso = {};
+    Object.keys(HE.continents).forEach((k) => HE.continents[k].codes.split(' ').forEach((iso) => { this.contByIso[iso] = k; }));
     const seen = {};
-    let pool = this.rcCities.concat(extra).concat(this.heatDb.cities.map((c) => ({ name: c[0], lat: c[2], lon: c[3] })))
-      .filter((c) => { const k = this.heatNorm(c.name); if (seen[k]) return false; seen[k] = true; return true; });
-    if (this.rcLiveDown) pool = pool.filter((c) => this.heatStored(c));
-    const cur = !this.state.rcPlace && this.state.rcCity ? pool.find((c) => c.name === this.state.rcCity) : null;
-    this.setState({ rcSet: this.sampleCities(pool, 10, cur) });
+    const names = {};
+    const list = [];
+    this.heatDb.cities.concat(this.heatDb.gazetteer).forEach(([name, iso, lat, lon, pop]) => {
+      const key = this.heatNorm(name) + iso;
+      if (!this.contByIso[iso] || seen[key]) return;
+      seen[key] = true;
+      const country = names[iso] || (names[iso] = this.countryName(iso));
+      list.push({ city: name, name: this.heatNorm(country) === this.heatNorm(name) ? name : name + ', ' + country, iso: iso, country: country, cont: this.contByIso[iso], lat: lat, lon: lon, pop: pop, norm: this.heatNorm(name) });
+    });
+    list.sort((a, b) => b.pop - a.pop || a.city.localeCompare(b.city));
+    this.placeList = list;
+    return list;
+  }
+
+  // open a level of the picker; the new choices burst out of whatever was clicked
+  openLevel(cont, iso) {
+    if (cont && iso) {
+      const only = this.places().filter((p) => p.iso === iso);
+      if (only.length === 1) { this.goTo(only[0]); return; }
+    }
+    this.setState({ pkCont: cont, pkIso: iso });
+    this.burst();
+    $('pk-stage').focus({ preventScroll: true });
+  }
+
+  // show a city, and line the picker up with where it is
+  goTo(p, stay) {
+    this.places();
+    const cont = this.contByIso[p.iso] || '';
+    const moved = !stay && (this.state.pkIso !== p.iso || this.state.pkCont !== cont);
+    $('rc-query').value = '';
+    this.setState({ rcPlace: p, rcCity: null, rcQuery: '', pkCont: cont, pkIso: cont ? p.iso : '' }, () => this.loadRc());
+    if (moved) this.burst();
+    if (innerWidth <= 820) $('rc-place').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  burst() {
+    const from = this.origin;
+    const stage = $('pk-stage');
+    stage.scrollTop = 0;
+    this.stageCue();
+    if (!from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = stage.getBoundingClientRect();
+    // start no further away than the stage's own edge, so chips are not clipped on the way in
+    const x = Math.max(box.left, Math.min(box.right, from.left + from.width / 2));
+    const y = Math.max(box.top, Math.min(box.bottom, from.top + from.height / 2));
+    [...stage.children].slice(0, 70).forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      el.animate([
+        { transform: `translate(${x - r.left - r.width / 2}px, ${y - r.top - r.height / 2}px) scale(.2)`, opacity: 0 },
+        { opacity: 1, offset: 0.4 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 480, delay: Math.min(i * 9, 260), easing: 'cubic-bezier(.2, 1.25, .35, 1)', fill: 'backwards' });
+    });
+  }
+
+  stageCue() {
+    const el = $('pk-stage');
+    el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 12);
+  }
+
+  renderPicker() {
+    const { pkCont: cont, pkIso: iso, rcPlace: sel } = this.state;
+    const all = this.places();
+    // redraw only what changed, so a loading chart never interrupts the animation
+    const put = (id, html) => { const el = $(id); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
+    const here = cont ? all.filter((p) => p.cont === cont) : all;
+    const contName = cont ? HE.continents[cont].name : '';
+
+    let html, hint;
+    if (!cont) {
+      html = Object.keys(HE.continents).map((k) => `<button type="button" class="tile" data-act="pkCont" data-v="${k}"><b>${HE.continents[k].name}</b></button>`).join('');
+      hint = 'Pick a continent to open its countries';
+    } else if (!iso) {
+      const list = [...new Set(here.map((p) => p.iso))].map((k) => ({ iso: k, name: this.countryName(k) })).sort((a, b) => a.name.localeCompare(b.name));
+      html = list.map((c) => chip('pkIso', c.iso, c.name, false)).join('');
+      hint = 'Pick a country or territory in ' + contName;
+    } else {
+      const mine = here.filter((p) => p.iso === iso);
+      html = mine.map((p) => chip('pkCity', all.indexOf(p), p.city, sel && sel.name === p.name)).join('');
+      hint = 'Pick a ' + (mine.some((p) => p.pop < 0) ? 'city or island' : 'city') + ' in ' + this.countryName(iso) + (mine.length > 1 ? ', biggest first' : '');
+    }
+    $('pk-stage').className = cont ? '' : 'continents';
+    put('pk-stage', html);
+    $('pk-stage').setAttribute('aria-label', hint);
+    $('pk-hint').textContent = hint;
+    this.stageCue();
+
+    // the trail: every earlier choice stays clickable
+    const trail = [['', '', 'World']];
+    if (cont) trail.push([cont, '', contName]);
+    if (iso) trail.push([cont, iso, this.countryName(iso)]);
+    let city = iso && sel && sel.iso === iso ? this.placeLabel(sel.name).split(',')[0] : '';
+    if (city === this.countryName(iso)) city = ''; // Singapore is both
+    put('pk-crumbs', trail.map(([c, k, label], i) => (i === trail.length - 1 && !city ? `<strong aria-current="true">${esc(label)}</strong>`
+      : `<button type="button" data-crumb="${c}|${k}">${esc(label)}</button><i aria-hidden="true"></i>`)).join('') + (city ? `<strong aria-current="true">${esc(city)}</strong>` : ''));
+  }
+
+  // type-ahead over countries and cities; anything else goes to the live place finder
+  startSearch() {
+    const input = $('rc-query');
+    const box = $('rc-hits');
+    let hits = [], at = -1;
+    const close = () => { box.hidden = true; at = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+    const mark = () => {
+      [...box.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === at)));
+      if (at >= 0) input.setAttribute('aria-activedescendant', 'hit-' + at); else input.removeAttribute('aria-activedescendant');
+    };
+    const choose = (h) => { close(); this.origin = input.getBoundingClientRect(); input.value = ''; if (h.city) this.goTo(h); else this.openLevel(h.cont, h.iso); };
+    input.addEventListener('input', () => {
+      const q = this.heatNorm(input.value);
+      at = -1;
+      if (q.length < 2) { close(); return; }
+      const all = this.places();
+      const isos = {};
+      all.forEach((p) => { isos[p.iso] = p.cont; });
+      const lands = Object.keys(isos).map((k) => ({ iso: k, cont: isos[k], country: this.countryName(k), norm: this.heatNorm(this.countryName(k)) }));
+      const starts = (x) => x.norm.startsWith(q);
+      const inside = (x) => !starts(x) && x.norm.includes(' ' + q);
+      hits = lands.filter(starts).slice(0, 2).concat(all.filter(starts), all.filter(inside), lands.filter(inside)).slice(0, 7);
+      box.innerHTML = hits.map((h, i) => `<li role="option" id="hit-${i}" data-i="${i}" aria-selected="false">${esc(h.city || h.country)}<small>${h.city ? esc(h.country) : 'see its cities'}</small></li>`).join('');
+      box.hidden = !hits.length;
+      input.setAttribute('aria-expanded', String(!!hits.length));
+      input.removeAttribute('aria-activedescendant');
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { close(); return; }
+      if (box.hidden || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      e.preventDefault();
+      at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+      mark();
+    });
+    box.addEventListener('mousedown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) choose(hits[+li.dataset.i]); });
+    input.addEventListener('blur', close);
+    $('rc-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = this.heatNorm(input.value);
+      const exact = box.hidden ? null : hits.find((h) => h.norm === q);
+      if (at >= 0) { choose(hits[at]); return; }
+      if (exact) { choose(exact); return; }
+      close();
+      this.origin = input.getBoundingClientRect();
+      this.state.rcQuery = input.value;
+      this.rcFind();
+    });
+    $('pk-stage').addEventListener('scroll', () => this.stageCue(), { passive: true });
+    $('pk-crumbs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-crumb]');
+      if (b) { this.origin = b.getBoundingClientRect(); const [c, k] = b.dataset.crumb.split('|'); this.openLevel(c, k); }
+    });
   }
 
   heatVals() {
@@ -435,7 +597,7 @@ class App {
       { id: 'openmeteo', label: 'ERA5', credit: 'open-meteo historical weather archive (era5 reanalysis)' },
       { id: 'nasa', label: 'NASA POWER', credit: 'nasa power · merra-2 reanalysis (daily mean t2m, from 1981)' },
     ];
-    const rcSourceObj = rcSources.find((s) => s.id === (this.state.rcSource || 'openmeteo')) || rcSources[0];
+    const rcSourceObj = rcSources.find((s) => s.id === (this.state.rcUsed || this.state.rcSource)) || rcSources[0];
     const rcStoredMode = this.state.rcMode === 'stored' && !!this.heatDb;
     const rcSavedMode = this.state.rcMode === 'saved';
     const rcSourceCredit = rcStoredMode ? this.heatDb.meta.credit + ' — a regional estimate, not a station reading; the live archive was not reachable'
@@ -534,8 +696,12 @@ class App {
     let rcStatus;
     if (this.state.rcLoading) rcStatus = '';
     else if (this.state.rcError) rcStatus = this.state.rcError;
-    else rcStatus = 'last ' + this.state.rcSpan + ' · each point = one ' + rcStepNoun + ' (' + this.state.rcData.length + ' of them)'
+    else rcStatus = (span.years && cd.length < span.years ? 'full record, ' + cd[0].label + '–' + cd[cd.length - 1].label : 'last ' + this.state.rcSpan.replace(/^1 /, '')) + ' · each point = one ' + rcStepNoun + ' (' + this.state.rcData.length + ' of them)'
       + (rcStoredMode ? ' · stored record' + (this.state.rcStoredKm ? ' — nearest stored city, ' + this.state.rcStoredKm + ' km from ' + this.placeLabel(rcLoc.name).split(',')[0] : '') : (rcSavedMode ? ' · saved copy' : ''));
+    if (this.state.rcMode === 'live' && !this.state.rcLoading && this.state.rcUsed !== this.state.rcSource) {
+      const want = rcSources.find((s) => s.id === this.state.rcSource).label;
+      rcStatus += ' · ' + want + ' is busy, so this is ' + rcSourceObj.label;
+    }
     let rcSummary = '';
     if (!this.state.rcLoading && !this.state.rcError && this.state.rcData.length > 1) {
       const vals = this.state.rcData.map((d) => toUnit(d.c));
@@ -567,19 +733,20 @@ class App {
     const s = this.state;
     const v = this.heatVals();
     const ch = v.rcChart;
-    $('rc-cities').innerHTML = (s.rcSet || this.rcCities).map((c) => chip('rcCity', c.name, c.name, !s.rcPlace && s.rcCity === c.name)).join('');
+    this.renderPicker();
     $('rc-spans').innerHTML = this.rcSpans.map((x) => chip('rcSpan', x.label, x.label, s.rcSpan === x.label)).join('');
     $('rc-units').innerHTML = ['celsius', 'fahrenheit'].map((u) => chip('rcUnit', u, '°' + u[0], s.rcUnit === u)).join('');
     // the two live archives only matter where the page can reach them
-    $('rc-source-row').hidden = s.rcMode !== 'live';
+    if (!s.rcLoading) $('rc-source-row').hidden = s.rcMode !== 'live';
     $('rc-sources').innerHTML = v.rcSources.map((x) => chip('rcSource', x.id, x.label, s.rcSource === x.id)).join('');
     $('rc-place').textContent = v.rcShownName ? this.placeLabel(v.rcShownName) : '';
-    $('rc-pop').textContent = v.rcShownName ? this.placePop(v.rcShownName) : '';
+    const own = s.rcPlace && s.rcPlace.pop && s.rcPlace.name === v.rcShownName ? s.rcPlace.pop : 0; // -1 = known place, no figure to show
+    $('rc-pop').textContent = own > 0 ? 'population ' + this.fmtPop(own) : own < 0 ? '' : v.rcShownName ? this.placePop(v.rcShownName) : '';
     $('rc-status').textContent = v.rcStatus;
 
     $('rc-y').innerHTML = ch.yTicks.map((t) => `<span style="top:${t.y}%">${esc(t.label)}</span>`).join('');
     // drop x labels that would collide at this width; the last one always stays
-    const each = Math.max(1, Math.ceil(ch.xTicks.length * (s.rcSpan === '1 year' ? 74 : 44) / ($('rc-plot').clientWidth || 800)));
+    const each = Math.max(1, Math.ceil(ch.xTicks.length * (s.rcSpan === '1 year' ? 96 : 44) / ($('rc-plot').clientWidth || 800)));
     const last = ch.xTicks.length - 1;
     $('rc-x').innerHTML = ch.xTicks.map((t, i) => ((last - i) % each ? '' : `<span style="left:${t.x}%">${esc(t.label)}</span>`)).join('');
     const line = (list, axis, cls) => list.map((g) => `<i class="${cls}" style="${axis === 'y' ? 'top' : 'left'}:${g[axis]}%"></i>`).join('');
@@ -843,15 +1010,13 @@ class App {
 
   act(name, v) {
     const s = this.state;
-    if (name === 'rcCity') {
-      const c = (s.rcSet || this.rcCities).find((x) => x.name === v);
-      $('rc-query').value = '';
-      this.setState({ rcCity: v, rcPlace: null, rcQuery: '', rcPicked: c }, () => this.loadRc());
-    }
+    if (name === 'pkCont') this.openLevel(v, '');
+    if (name === 'pkIso') this.openLevel(s.pkCont, v);
+    if (name === 'pkCity') this.goTo(this.places()[+v], true);
+    if (name === 'surprise') { const all = this.places().filter((p) => p.pop > 300000 && (!this.rcLiveDown || this.heatStored(p))); this.goTo(all[Math.floor(Math.random() * all.length)]); }
     if (name === 'rcSpan') this.setState({ rcSpan: v }, () => this.loadRc());
     if (name === 'rcUnit') this.setState({ rcUnit: v });
     if (name === 'rcSource') this.setState({ rcSource: v }, () => this.loadRc());
-    if (name === 'rcShuffle') this.rcShuffle();
     if (name === 'rkShuffle') this.rkShuffle();
     if (name === 'rkCity') {
       const c = (s.rkSet || this.rkBase().concat([{ name: 'Antarctica', lat: -75, lon: 0 }])).find((x) => x.name === v);
@@ -872,8 +1037,8 @@ class App {
   start() {
     $('rk-land').setAttribute('d', HE.worldLand);
     $('rk-borders').setAttribute('d', HE.worldBorders);
-    document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) this.act(b.dataset.act, b.dataset.v); });
-    $('rc-form').addEventListener('submit', (e) => { e.preventDefault(); this.state.rcQuery = $('rc-query').value; this.rcFind(); });
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { this.origin = b.getBoundingClientRect(); this.act(b.dataset.act, b.dataset.v); } });
+    this.startSearch();
     $('rk-form').addEventListener('submit', (e) => { e.preventDefault(); this.state.rkQuery = $('rk-query').value; this.rkFind(); });
     window.addEventListener('hashchange', () => this.route());
     let width = innerWidth;

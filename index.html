@@ -22,14 +22,18 @@
 
   <main>
     <section id="page-heat-meter" class="page narrow">
-      <header class="title"><h1>Heat Meter</h1><p>Enter a city and a timespan to see its average annual temperature on the chart</p></header>
+      <header class="title"><h1>Heat Meter</h1><p>Start with a continent, or type any city, to see how its temperature has changed</p></header>
 
       <div class="panel controls">
-        <div class="row"><span class="label">Place</span><div class="chips">
-          <button type="button" class="chip deal" data-act="rcShuffle"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>New cities</button>
-          <span class="chips" id="rc-cities"></span>
-          <form id="rc-form"><input type="text" id="rc-query" aria-label="Find a city" placeholder="Or anywhere on earth…" autocomplete="off"><button class="chip go">Find</button></form>
-        </div></div>
+        <div class="pick-top">
+          <nav id="pk-crumbs" aria-label="Where you are"></nav>
+          <div class="find">
+            <form id="rc-form" role="search"><input type="text" id="rc-query" role="combobox" aria-label="Type any city or country" aria-expanded="false" aria-controls="rc-hits" aria-autocomplete="list" placeholder="Or type your own city…" autocomplete="off"><button class="chip go">Find</button></form>
+            <ul id="rc-hits" role="listbox" aria-label="Matching places" hidden></ul>
+          </div>
+        </div>
+        <div id="pk-stage" tabindex="-1" role="group"></div>
+        <div class="pick-foot"><p id="pk-hint" role="status"></p><button type="button" class="chip deal" data-act="surprise">Surprise me</button></div>
         <div class="row"><span class="label">Timespan</span><div class="chips" id="rc-spans"></div></div>
         <div class="row"><span class="label">Degrees</span><div class="chips" id="rc-units"></div></div>
         <div class="row" id="rc-source-row" hidden><span class="label">Source</span><div class="chips" id="rc-sources"></div></div>
@@ -42,6 +46,7 @@
         <div class="scale"><span id="rc-cold"></span><i></i><span id="rc-hot"></span><span id="rc-avg" hidden><b></b>5-year moving average</span></div>
         <p id="rc-summary"></p>
         <p class="credit" id="rc-credit"></p>
+        <p class="credit">Places: every capital, the ten biggest cities in each country where there are that many, larger cities worldwide and well-known islands. Weather by <a href="https://open-meteo.com/">Open-Meteo</a>, places by <a href="https://www.geonames.org/">GeoNames</a> (both CC BY 4.0).</p>
       </div>
     </section>
 
@@ -72,6 +77,7 @@
     </section>
   </main>
 </div>
+<script src="places.js"></script>
 <script src="heat-data.js"></script>
 <script src="weather-data.js"></script>
 <script src="world-map.js"></script>
