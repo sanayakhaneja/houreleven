@@ -13,7 +13,8 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(()
 class App {
   state = {
     page: 'heat-meter',
-    rcCity: 'New York', rcPlace: null, rcQuery: '', rcSpan: '1 year', rcUnit: 'celsius', rcSource: 'openmeteo', rcSet: null,
+    rcCity: 'New York', rcPlace: null, rcQuery: '', rcSpan: '1 year', rcUnit: 'celsius', rcSource: 'openmeteo',
+    pkCont: '', pkIso: '', // how far the place picker is drilled down: neither = continents, pkCont = countries, both = cities
     rcData: [], rcMode: '', rcStoredName: '', rcStoredKm: 0, rcSavedAt: 0, rcLoading: true, rcError: null,
     rkSel: null, rkZoom: null, rkQuery: '', rkMsg: '', rkSet: null,
     lang: 'en', translating: false,
@@ -181,7 +182,7 @@ class App {
   }
 
   countryName(iso) {
-    try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(iso) || iso; } catch (e) { return iso; }
+    try { return (new Intl.DisplayNames(['en'], { type: 'region' }).of(iso) || iso).replace(/ SAR China$/, ''); } catch (e) { return iso; }
   }
 
   heatIndex() {
@@ -215,7 +216,7 @@ class App {
     const q = this.heatNorm(String(query || '').split(',')[0]);
     if (!q) return null;
     const idx = this.heatIndex();
-    const out = (name, iso, lat, lon, pop) => { const country = this.countryName(iso); return { name: (name + (country ? ', ' + country : '')).toLowerCase(), lat: lat, lon: lon, country: country, pop: pop || 0 }; };
+    const out = (name, iso, lat, lon, pop) => { const country = this.countryName(iso); return { name: (name + (country ? ', ' + country : '')).toLowerCase(), lat: lat, lon: lon, country: country, iso: iso, pop: pop || 0 }; };
     if (idx[q]) { const c = idx[q]; return out(c[0], c[1], c[2], c[3], c[4]); }
     const gz = this.heatDb.gazetteer;
     let hit = gz.find((g) => this.heatNorm(g[0]) === q);
@@ -241,16 +242,16 @@ class App {
   }
 
   heatCacheGet(key) {
-    try { const all = JSON.parse(localStorage.getItem('sk_heat_cache') || '{}'); return all[key] || null; } catch (e) { return null; }
+    try { const all = JSON.parse(localStorage.getItem('he_heat_cache') || '{}'); return all[key] || null; } catch (e) { return null; }
   }
 
   heatCachePut(key, data) {
     try {
-      const all = JSON.parse(localStorage.getItem('sk_heat_cache') || '{}');
+      const all = JSON.parse(localStorage.getItem('he_heat_cache') || '{}');
       all[key] = { t: Date.now(), d: data.map((x) => [x.label, Math.round(x.c * 100) / 100, x.n]) };
       const keys = Object.keys(all).sort((a, b) => all[b].t - all[a].t);
       keys.slice(40).forEach((k) => { delete all[k]; });
-      localStorage.setItem('sk_heat_cache', JSON.stringify(all));
+      localStorage.setItem('he_heat_cache', JSON.stringify(all));
     } catch (e) {}
   }
 
@@ -266,7 +267,7 @@ class App {
       .then((j) => {
         if (j.results && j.results[0]) {
           const r0 = j.results[0];
-          finish({ name: (r0.name + (r0.country ? ', ' + r0.country : '')).toLowerCase(), lat: r0.latitude, lon: r0.longitude, country: r0.country || '', pop: r0.population || 0 });
+          finish({ name: (r0.name + (r0.country ? ', ' + r0.country : '')).toLowerCase(), lat: r0.latitude, lon: r0.longitude, country: r0.country || '', iso: r0.country_code || '', pop: r0.population || 0 });
         } else local();
       })
       .catch(() => { this.geoDown = Date.now(); local(); });
@@ -278,9 +279,14 @@ class App {
     if (!q) return;
     this.setState({ rcLoading: true, rcError: null });
     this.geocode(q, (p) => {
-      if (p) this.setState({ rcPlace: p, rcCity: null }, () => this.loadRc());
+      if (p) this.goTo(p);
       else this.setState({ rcError: "couldn't find that place — try another spelling?", rcLoading: false });
     });
+  }
+
+  dayLabel(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + y;
   }
 
   fmtDate(d) {
@@ -320,7 +326,7 @@ class App {
 
   rcLocation() {
     if (this.state.rcPlace) return this.state.rcPlace;
-    return this.rcCities.find((c) => c.name === this.state.rcCity) || this.state.rcPicked || this.rcCities[0]; // rcPicked: a city dealt by New cities
+    return this.rcCities.find((c) => c.name === this.state.rcCity) || this.rcCities[0];
   }
 
   loadRc() {
@@ -364,7 +370,7 @@ class App {
           if (temps[i] == null) continue;
           let key;
           if (span.bucket === 'day') key = times[i];
-          else if (span.bucket === 'week') key = times[i].slice(0, 4) + ' w' + String(Math.ceil((i + 1) / 7)).padStart(2, '0');
+          else if (span.bucket === 'week') key = this.dayLabel(times[i - i % 7]); // the week starting on this day
           else if (span.bucket === 'month') key = times[i].slice(0, 7);
           else key = times[i].slice(0, 4);
           if (!buckets[key]) { buckets[key] = { sum: 0, n: 0 }; order.push(key); }
@@ -379,6 +385,7 @@ class App {
           // keep the most recent `years` of them
           if (clean.length > span.years) clean = clean.slice(clean.length - span.years);
         }
+        if (span.bucket === 'week') clean = data.filter((d) => d.n >= 4); // a stray day at the end is not a week
         if (!clean.length) throw new Error('empty');
         this.rcLiveDown = 0;
         this.heatCachePut(cacheKey, clean);
@@ -415,14 +422,180 @@ class App {
     return '#b8dbca';
   }
 
-  rcShuffle() {
-    const extra = Object.keys(this.rkExtra.cities).filter((k) => k !== 'Antarctica').map((k) => ({ name: k, lat: this.rkExtra.cities[k][0], lon: this.rkExtra.cities[k][1] }));
+  // ---- place picker: continent, then country, then city ----
+  // Every city the picker offers, biggest first: the stored cities plus the gazetteer. Places within 12 km of a
+  // bigger one in the same country (boroughs, suburbs) are left out; the search box still finds them.
+  places() {
+    const local = !!this.rcLiveDown; // no live archive: offer only cities the stored record can answer
+    if (this.placeList && this.placeLocal === local) return this.placeList;
+    const contOf = {};
+    Object.keys(HE.continents).forEach((k) => HE.continents[k].codes.split(' ').forEach((iso) => { contOf[iso] = k; }));
+    this.contByIso = contOf;
     const seen = {};
-    let pool = this.rcCities.concat(extra).concat(this.heatDb.cities.map((c) => ({ name: c[0], lat: c[2], lon: c[3] })))
-      .filter((c) => { const k = this.heatNorm(c.name); if (seen[k]) return false; seen[k] = true; return true; });
-    if (this.rcLiveDown) pool = pool.filter((c) => this.heatStored(c));
-    const cur = !this.state.rcPlace && this.state.rcCity ? pool.find((c) => c.name === this.state.rcCity) : null;
-    this.setState({ rcSet: this.sampleCities(pool, 10, cur) });
+    const kept = {};
+    const list = [];
+    const add = (name, iso, lat, lon, pop, near) => {
+      const key = this.heatNorm(name) + iso;
+      const mates = kept[iso] || (kept[iso] = []);
+      if (!contOf[iso] || seen[key] || mates.some((m) => this.heatKm(m.lat, m.lon, lat, lon) < near)) return;
+      seen[key] = true;
+      const country = this.countryName(iso);
+      const p = { city: name, name: this.heatNorm(country) === this.heatNorm(name) ? name : name + ', ' + country, iso: iso, country: country, cont: contOf[iso], lat: lat, lon: lon, pop: pop, norm: this.heatNorm(name) };
+      if (local && !this.heatStored(p)) return;
+      mates.push(p);
+      list.push(p);
+    };
+    this.heatDb.cities.slice().sort((a, b) => b[4] - a[4]).forEach((c) => add(c[0], c[1], c[2], c[3], c[4], 8));
+    this.heatDb.gazetteer.forEach((g) => add(g[0], g[1], g[2], g[3], g[4] * 1000, 12));
+    list.sort((a, b) => b.pop - a.pop || a.city.localeCompare(b.city));
+    this.placeLocal = local;
+    this.placeList = list;
+    return list;
+  }
+
+  // open a level of the picker; the new choices burst out of whatever was clicked
+  openLevel(cont, iso) {
+    if (cont && iso) {
+      const only = this.places().filter((p) => p.iso === iso);
+      if (only.length === 1) { this.goTo(only[0]); return; }
+    }
+    this.setState({ pkCont: cont, pkIso: iso });
+    this.burst();
+    $('pk-stage').focus({ preventScroll: true });
+  }
+
+  // show a city, and line the picker up with where it is
+  goTo(p, stay) {
+    this.places();
+    const cont = this.contByIso[p.iso] || '';
+    const moved = !stay && (this.state.pkIso !== p.iso || this.state.pkCont !== cont);
+    $('rc-query').value = '';
+    this.setState({ rcPlace: p, rcCity: null, rcQuery: '', pkCont: cont, pkIso: cont ? p.iso : '' }, () => this.loadRc());
+    if (moved) this.burst();
+    if (innerWidth <= 820) $('rc-place').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  burst() {
+    const from = this.origin;
+    const stage = $('pk-stage');
+    stage.scrollTop = 0;
+    this.stageCue();
+    if (!from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = stage.getBoundingClientRect();
+    // start no further away than the stage's own edge, so chips are not clipped on the way in
+    const x = Math.max(box.left, Math.min(box.right, from.left + from.width / 2));
+    const y = Math.max(box.top, Math.min(box.bottom, from.top + from.height / 2));
+    [...stage.children].slice(0, 70).forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      el.animate([
+        { transform: `translate(${x - r.left - r.width / 2}px, ${y - r.top - r.height / 2}px) scale(.2)`, opacity: 0 },
+        { opacity: 1, offset: 0.4 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 480, delay: Math.min(i * 9, 260), easing: 'cubic-bezier(.2, 1.25, .35, 1)', fill: 'backwards' });
+    });
+  }
+
+  stageCue() {
+    const el = $('pk-stage');
+    el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 12);
+  }
+
+  renderPicker() {
+    const { pkCont: cont, pkIso: iso, rcPlace: sel } = this.state;
+    const all = this.places();
+    // redraw only what changed, so a loading chart never interrupts the animation
+    const put = (id, html) => { const el = $(id); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
+    const count = (n, one, many) => n.toLocaleString('en') + ' ' + (n === 1 ? one : many);
+    const here = cont ? all.filter((p) => p.cont === cont) : all;
+    const contName = cont ? HE.continents[cont].name : '';
+
+    let html, hint;
+    if (!cont) {
+      html = Object.keys(HE.continents).map((k) => {
+        const mine = all.filter((p) => p.cont === k);
+        return `<button type="button" class="tile" data-act="pkCont" data-v="${k}"><b>${HE.continents[k].name}</b><span>${count(new Set(mine.map((p) => p.iso)).size, 'country', 'countries')}, ${count(mine.length, 'city', 'cities')}</span></button>`;
+      }).join('');
+      hint = 'Pick a continent to open its countries';
+    } else if (!iso) {
+      const n = {};
+      here.forEach((p) => { n[p.iso] = (n[p.iso] || 0) + 1; });
+      const list = Object.keys(n).map((k) => ({ iso: k, name: this.countryName(k), n: n[k] })).sort((a, b) => a.name.localeCompare(b.name));
+      html = list.map((c) => `<button type="button" class="chip" data-act="pkIso" data-v="${c.iso}">${esc(c.name)} <small>${c.n}</small></button>`).join('');
+      hint = count(list.length, 'country or territory', 'countries and territories') + ' in ' + contName;
+    } else {
+      const mine = here.filter((p) => p.iso === iso);
+      html = mine.map((p) => chip('pkCity', all.indexOf(p), p.city, sel && sel.name === p.name)).join('');
+      hint = count(mine.length, 'city', 'cities') + ' in ' + this.countryName(iso) + (mine.length > 1 ? ', biggest first' : '');
+    }
+    $('pk-stage').className = cont ? '' : 'continents';
+    put('pk-stage', html);
+    $('pk-stage').setAttribute('aria-label', hint);
+    $('pk-hint').textContent = hint;
+    this.stageCue();
+
+    // the trail: every earlier choice stays clickable
+    const trail = [['', '', 'World']];
+    if (cont) trail.push([cont, '', contName]);
+    if (iso) trail.push([cont, iso, this.countryName(iso)]);
+    let city = iso && sel && sel.iso === iso ? this.placeLabel(sel.name).split(',')[0] : '';
+    if (city === this.countryName(iso)) city = ''; // Singapore is both
+    put('pk-crumbs', trail.map(([c, k, label], i) => (i === trail.length - 1 && !city ? `<strong aria-current="true">${esc(label)}</strong>`
+      : `<button type="button" data-crumb="${c}|${k}">${esc(label)}</button><i aria-hidden="true"></i>`)).join('') + (city ? `<strong aria-current="true">${esc(city)}</strong>` : ''));
+  }
+
+  // type-ahead over countries and cities; anything else goes to the live place finder
+  startSearch() {
+    const input = $('rc-query');
+    const box = $('rc-hits');
+    let hits = [], at = -1;
+    const close = () => { box.hidden = true; at = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+    const mark = () => {
+      [...box.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === at)));
+      if (at >= 0) input.setAttribute('aria-activedescendant', 'hit-' + at); else input.removeAttribute('aria-activedescendant');
+    };
+    const choose = (h) => { close(); this.origin = input.getBoundingClientRect(); input.value = ''; if (h.city) this.goTo(h); else this.openLevel(h.cont, h.iso); };
+    input.addEventListener('input', () => {
+      const q = this.heatNorm(input.value);
+      at = -1;
+      if (q.length < 2) { close(); return; }
+      const all = this.places();
+      const isos = {};
+      all.forEach((p) => { isos[p.iso] = p.cont; });
+      const lands = Object.keys(isos).map((k) => ({ iso: k, cont: isos[k], country: this.countryName(k), norm: this.heatNorm(this.countryName(k)) }));
+      const starts = (x) => x.norm.startsWith(q);
+      const inside = (x) => !starts(x) && x.norm.includes(' ' + q);
+      hits = lands.filter(starts).slice(0, 2).concat(all.filter(starts), all.filter(inside), lands.filter(inside)).slice(0, 7);
+      box.innerHTML = hits.map((h, i) => `<li role="option" id="hit-${i}" data-i="${i}" aria-selected="false">${esc(h.city || h.country)}<small>${h.city ? esc(h.country) : 'see its cities'}</small></li>`).join('');
+      box.hidden = !hits.length;
+      input.setAttribute('aria-expanded', String(!!hits.length));
+      input.removeAttribute('aria-activedescendant');
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { close(); return; }
+      if (box.hidden || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      e.preventDefault();
+      at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+      mark();
+    });
+    box.addEventListener('mousedown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) choose(hits[+li.dataset.i]); });
+    input.addEventListener('blur', close);
+    $('rc-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = this.heatNorm(input.value);
+      const exact = box.hidden ? null : hits.find((h) => h.norm === q);
+      if (at >= 0) { choose(hits[at]); return; }
+      if (exact) { choose(exact); return; }
+      close();
+      this.origin = input.getBoundingClientRect();
+      this.state.rcQuery = input.value;
+      this.rcFind();
+    });
+    $('pk-stage').addEventListener('scroll', () => this.stageCue(), { passive: true });
+    $('pk-crumbs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-crumb]');
+      if (b) { this.origin = b.getBoundingClientRect(); const [c, k] = b.dataset.crumb.split('|'); this.openLevel(c, k); }
+    });
   }
 
   heatVals() {
@@ -534,7 +707,7 @@ class App {
     let rcStatus;
     if (this.state.rcLoading) rcStatus = '';
     else if (this.state.rcError) rcStatus = this.state.rcError;
-    else rcStatus = 'last ' + this.state.rcSpan + ' · each point = one ' + rcStepNoun + ' (' + this.state.rcData.length + ' of them)'
+    else rcStatus = (span.years && cd.length < span.years ? 'full record, ' + cd[0].label + '–' + cd[cd.length - 1].label : 'last ' + this.state.rcSpan.replace(/^1 /, '')) + ' · each point = one ' + rcStepNoun + ' (' + this.state.rcData.length + ' of them)'
       + (rcStoredMode ? ' · stored record' + (this.state.rcStoredKm ? ' — nearest stored city, ' + this.state.rcStoredKm + ' km from ' + this.placeLabel(rcLoc.name).split(',')[0] : '') : (rcSavedMode ? ' · saved copy' : ''));
     let rcSummary = '';
     if (!this.state.rcLoading && !this.state.rcError && this.state.rcData.length > 1) {
@@ -567,19 +740,20 @@ class App {
     const s = this.state;
     const v = this.heatVals();
     const ch = v.rcChart;
-    $('rc-cities').innerHTML = (s.rcSet || this.rcCities).map((c) => chip('rcCity', c.name, c.name, !s.rcPlace && s.rcCity === c.name)).join('');
+    this.renderPicker();
     $('rc-spans').innerHTML = this.rcSpans.map((x) => chip('rcSpan', x.label, x.label, s.rcSpan === x.label)).join('');
     $('rc-units').innerHTML = ['celsius', 'fahrenheit'].map((u) => chip('rcUnit', u, '°' + u[0], s.rcUnit === u)).join('');
     // the two live archives only matter where the page can reach them
     $('rc-source-row').hidden = s.rcMode !== 'live';
     $('rc-sources').innerHTML = v.rcSources.map((x) => chip('rcSource', x.id, x.label, s.rcSource === x.id)).join('');
     $('rc-place').textContent = v.rcShownName ? this.placeLabel(v.rcShownName) : '';
-    $('rc-pop').textContent = v.rcShownName ? this.placePop(v.rcShownName) : '';
+    const own = s.rcPlace && s.rcPlace.pop && s.rcPlace.name === v.rcShownName;
+    $('rc-pop').textContent = own ? 'population ' + this.fmtPop(s.rcPlace.pop) : v.rcShownName ? this.placePop(v.rcShownName) : '';
     $('rc-status').textContent = v.rcStatus;
 
     $('rc-y').innerHTML = ch.yTicks.map((t) => `<span style="top:${t.y}%">${esc(t.label)}</span>`).join('');
     // drop x labels that would collide at this width; the last one always stays
-    const each = Math.max(1, Math.ceil(ch.xTicks.length * (s.rcSpan === '1 year' ? 74 : 44) / ($('rc-plot').clientWidth || 800)));
+    const each = Math.max(1, Math.ceil(ch.xTicks.length * (s.rcSpan === '1 year' ? 96 : 44) / ($('rc-plot').clientWidth || 800)));
     const last = ch.xTicks.length - 1;
     $('rc-x').innerHTML = ch.xTicks.map((t, i) => ((last - i) % each ? '' : `<span style="left:${t.x}%">${esc(t.label)}</span>`)).join('');
     const line = (list, axis, cls) => list.map((g) => `<i class="${cls}" style="${axis === 'y' ? 'top' : 'left'}:${g[axis]}%"></i>`).join('');
@@ -843,15 +1017,13 @@ class App {
 
   act(name, v) {
     const s = this.state;
-    if (name === 'rcCity') {
-      const c = (s.rcSet || this.rcCities).find((x) => x.name === v);
-      $('rc-query').value = '';
-      this.setState({ rcCity: v, rcPlace: null, rcQuery: '', rcPicked: c }, () => this.loadRc());
-    }
+    if (name === 'pkCont') this.openLevel(v, '');
+    if (name === 'pkIso') this.openLevel(s.pkCont, v);
+    if (name === 'pkCity') this.goTo(this.places()[+v], true);
+    if (name === 'surprise') { const all = this.places().filter((p) => p.pop > 300000); this.goTo(all[Math.floor(Math.random() * all.length)]); }
     if (name === 'rcSpan') this.setState({ rcSpan: v }, () => this.loadRc());
     if (name === 'rcUnit') this.setState({ rcUnit: v });
     if (name === 'rcSource') this.setState({ rcSource: v }, () => this.loadRc());
-    if (name === 'rcShuffle') this.rcShuffle();
     if (name === 'rkShuffle') this.rkShuffle();
     if (name === 'rkCity') {
       const c = (s.rkSet || this.rkBase().concat([{ name: 'Antarctica', lat: -75, lon: 0 }])).find((x) => x.name === v);
@@ -872,8 +1044,8 @@ class App {
   start() {
     $('rk-land').setAttribute('d', HE.worldLand);
     $('rk-borders').setAttribute('d', HE.worldBorders);
-    document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) this.act(b.dataset.act, b.dataset.v); });
-    $('rc-form').addEventListener('submit', (e) => { e.preventDefault(); this.state.rcQuery = $('rc-query').value; this.rcFind(); });
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { this.origin = b.getBoundingClientRect(); this.act(b.dataset.act, b.dataset.v); } });
+    this.startSearch();
     $('rk-form').addEventListener('submit', (e) => { e.preventDefault(); this.state.rkQuery = $('rk-query').value; this.rkFind(); });
     window.addEventListener('hashchange', () => this.route());
     let width = innerWidth;

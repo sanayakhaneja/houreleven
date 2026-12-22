@@ -9,6 +9,7 @@ Plain HTML, CSS and JavaScript. There is nothing to install or build; open the s
 | `styles.css` | Colors, type and layout |
 | `app.js` | Logic and drawing |
 | `heat-data.js` | Stored temperature records and city list |
+| `places.js` | Which continent each country belongs to |
 | `weather-data.js` | Hazard profiles by city |
 | `world-map.js` | Map outlines |
 | `netlify.toml` | Hosting settings |
