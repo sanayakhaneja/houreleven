@@ -242,16 +242,16 @@ class App {
   }
 
   heatCacheGet(key) {
-    try { const all = JSON.parse(localStorage.getItem('he_heat_cache') || '{}'); return all[key] || null; } catch (e) { return null; }
+    try { const all = JSON.parse(localStorage.getItem('he_heat_era5') || '{}'); return all[key] || null; } catch (e) { return null; }
   }
 
   heatCachePut(key, data) {
     try {
-      const all = JSON.parse(localStorage.getItem('he_heat_cache') || '{}');
+      const all = JSON.parse(localStorage.getItem('he_heat_era5') || '{}');
       all[key] = { t: Date.now(), d: data.map((x) => [x.label, Math.round(x.c * 100) / 100, x.n]) };
       const keys = Object.keys(all).sort((a, b) => all[b].t - all[a].t);
       keys.slice(40).forEach((k) => { delete all[k]; });
-      localStorage.setItem('he_heat_cache', JSON.stringify(all));
+      localStorage.setItem('he_heat_era5', JSON.stringify(all));
     } catch (e) {}
   }
 
@@ -317,7 +317,7 @@ class App {
     }
     const url = 'https://archive-api.open-meteo.com/v1/archive?latitude=' + city.lat + '&longitude=' + city.lon
       + '&start_date=' + this.fmtDate(start) + '&end_date=' + this.fmtDate(end)
-      + '&daily=temperature_2m_mean&timezone=auto';
+      + '&daily=temperature_2m_mean&timezone=auto&models=era5'; // ERA5 alone: the default blend changes model in 2017, which puts a false step in long records
     return fetch(url).then((r) => r.json()).then((json) => {
       if (!json.daily || !json.daily.time) throw new Error('no data');
       return { times: json.daily.time, temps: json.daily.temperature_2m_mean };
