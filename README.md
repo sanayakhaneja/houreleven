@@ -1,1 +1,14 @@
-# houreleven
+# Hour Eleven
+
+A climate education site with two pages: Heat Meter and Extreme Weather Events.
+Plain HTML, CSS and JavaScript. There is nothing to install or build; open the site through any web server.
+
+| File | What it holds |
+|---|---|
+| `index.html` | Page structure and wording |
+| `styles.css` | Colors, type and layout |
+| `app.js` | Logic and drawing |
+| `heat-data.js` | Stored temperature records and city list |
+| `weather-data.js` | Hazard profiles by city |
+| `world-map.js` | Map outlines |
+| `netlify.toml` | Hosting settings |

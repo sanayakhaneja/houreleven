@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hour Eleven</title>
+<meta name="claude:search" content="Hour Eleven is a climate education site with two interactive pages. Heat Meter charts a city's temperature record over 1 to 100 years. Extreme Weather Events maps a city and lists the natural hazards growing there, the science behind them and recent events. Mint and deep green, with a navigation rail on the left.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <nav aria-label="Pages">
+    <a class="brand" href="#heat-meter" data-no-translate>Hour<br>Eleven</a>
+    <a class="tab" id="nav-heat-meter" href="#heat-meter"><span class="ring"><svg width="30" height="30" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M11.5 5.5a2.5 2.5 0 0 1 5 0V16a4 4 0 1 1-5 0Z"/><circle cx="14" cy="19.5" r="2" fill="currentColor"/><path d="M14 11V18"/></svg></span>Heat Meter</a>
+    <a class="tab" id="nav-extreme-weather" href="#extreme-weather"><span class="ring"><svg width="30" height="30" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15Q6 9 12 9Q13 5 18 6Q23 7 22 13Q26 14 25 18Q24 21 20 21H9Q5 21 5 17.5Q5 15.5 6 15Z"/><path d="M13 22L11 26M17 22L15 26"/></svg></span>Extreme Weather</a>
+    <div class="tools" data-no-translate>
+      <div id="lang-box" hidden><label class="sr" for="lang">Language</label><select id="lang"></select><span id="lang-note" role="status"></span></div>
+      <time id="today"></time>
+    </div>
+  </nav>
+
+  <main>
+    <section id="page-heat-meter" class="page narrow">
+      <header class="title"><h1>Heat Meter</h1><p>Enter a city and a timespan to see its average annual temperature on the chart</p></header>
+
+      <div class="panel controls">
+        <div class="row"><span class="label">Place</span><div class="chips">
+          <button type="button" class="chip deal" data-act="rcShuffle"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>New cities</button>
+          <span class="chips" id="rc-cities"></span>
+          <form id="rc-form"><input type="text" id="rc-query" aria-label="Find a city" placeholder="Or anywhere on earth…" autocomplete="off"><button class="chip go">Find</button></form>
+        </div></div>
+        <div class="row"><span class="label">Timespan</span><div class="chips" id="rc-spans"></div></div>
+        <div class="row"><span class="label">Degrees</span><div class="chips" id="rc-units"></div></div>
+        <div class="row" id="rc-source-row" hidden><span class="label">Source</span><div class="chips" id="rc-sources"></div></div>
+      </div>
+
+      <div class="panel chart">
+        <div class="where"><h2 id="rc-place"></h2><p id="rc-pop"></p><p id="rc-status" role="status"></p></div>
+        <div class="plot-row"><div id="rc-y"></div><div id="rc-plot" role="img"></div></div>
+        <div id="rc-x"></div>
+        <div class="scale"><span id="rc-cold"></span><i></i><span id="rc-hot"></span><span id="rc-avg" hidden><b></b>5-year moving average</span></div>
+        <p id="rc-summary"></p>
+        <p class="credit" id="rc-credit"></p>
+      </div>
+    </section>
+
+    <section id="page-extreme-weather" class="page" hidden>
+      <header class="title"><h1>Extreme Weather Events</h1><p>Pick a city and see which natural hazards are growing there, why, and what the record shows</p></header>
+      <div class="chips">
+        <form id="rk-form"><input type="text" id="rk-query" aria-label="Find a city" placeholder="Pick or enter a city…" autocomplete="off"><button class="chip go">Find</button></form>
+        <button type="button" class="chip deal" data-act="rkShuffle"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>New cities</button>
+        <span id="rk-msg" role="status"></span>
+      </div>
+      <div class="chips" id="rk-cities"></div>
+
+      <div class="weather">
+        <div class="side">
+          <div class="where" id="rk-head" hidden><h2 id="rk-place"></h2><p id="rk-pop"></p></div>
+          <div id="rk-map" role="img">
+            <svg id="rk-svg" aria-hidden="true"><g transform="scale(100)"><path id="rk-land"/><path id="rk-borders"/></g><g id="rk-over"></g></svg>
+            <div id="rk-zoom" hidden>
+              <button type="button" id="rk-in" data-act="zoomIn" aria-label="Zoom in"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+              <button type="button" id="rk-out" data-act="zoomOut" aria-label="Zoom out"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+            </div>
+          </div>
+          <p id="rk-intro"></p>
+        </div>
+        <div id="rk-cards"></div>
+      </div>
+      <p class="credit" id="rk-credit"></p>
+    </section>
+  </main>
+</div>
+<script src="heat-data.js"></script>
+<script src="weather-data.js"></script>
+<script src="world-map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
