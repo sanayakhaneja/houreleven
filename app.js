@@ -221,7 +221,7 @@ class App {
     const gz = this.heatDb.gazetteer;
     let hit = gz.find((g) => this.heatNorm(g[0]) === q);
     if (!hit && q.length >= 4) hit = gz.find((g) => this.heatNorm(g[0]).indexOf(q) === 0);
-    if (hit) return out(hit[0], hit[1], hit[2], hit[3], hit[4] * 1000);
+    if (hit) return out(hit[0], hit[1], hit[2], hit[3], hit[4]);
     if (q.length >= 4) { const k = Object.keys(idx).find((n) => n.indexOf(q) === 0); if (k) { const c = idx[k]; return out(c[0], c[1], c[2], c[3], c[4]); } }
     return null;
   }
@@ -428,32 +428,22 @@ class App {
   }
 
   // ---- place picker: continent, then country, then city ----
-  // Every city the picker offers, biggest first: the stored cities plus the gazetteer. Places within 12 km of a
-  // bigger one in the same country (boroughs, suburbs) are left out; the search box still finds them.
+  // Every place the picker offers, biggest first: the stored cities plus the gazetteer (see heat-data.js for the rule)
   places() {
-    const local = !!this.rcLiveDown; // no live archive: offer only cities the stored record can answer
-    if (this.placeList && this.placeLocal === local) return this.placeList;
-    const contOf = {};
-    Object.keys(HE.continents).forEach((k) => HE.continents[k].codes.split(' ').forEach((iso) => { contOf[iso] = k; }));
-    this.contByIso = contOf;
+    if (this.placeList) return this.placeList;
+    this.contByIso = {};
+    Object.keys(HE.continents).forEach((k) => HE.continents[k].codes.split(' ').forEach((iso) => { this.contByIso[iso] = k; }));
     const seen = {};
-    const kept = {};
+    const names = {};
     const list = [];
-    const add = (name, iso, lat, lon, pop, near) => {
+    this.heatDb.cities.concat(this.heatDb.gazetteer).forEach(([name, iso, lat, lon, pop]) => {
       const key = this.heatNorm(name) + iso;
-      const mates = kept[iso] || (kept[iso] = []);
-      if (!contOf[iso] || seen[key] || mates.some((m) => this.heatKm(m.lat, m.lon, lat, lon) < near)) return;
+      if (!this.contByIso[iso] || seen[key]) return;
       seen[key] = true;
-      const country = this.countryName(iso);
-      const p = { city: name, name: this.heatNorm(country) === this.heatNorm(name) ? name : name + ', ' + country, iso: iso, country: country, cont: contOf[iso], lat: lat, lon: lon, pop: pop, norm: this.heatNorm(name) };
-      if (local && !this.heatStored(p)) return;
-      mates.push(p);
-      list.push(p);
-    };
-    this.heatDb.cities.slice().sort((a, b) => b[4] - a[4]).forEach((c) => add(c[0], c[1], c[2], c[3], c[4], 8));
-    this.heatDb.gazetteer.forEach((g) => add(g[0], g[1], g[2], g[3], g[4] * 1000, 12));
+      const country = names[iso] || (names[iso] = this.countryName(iso));
+      list.push({ city: name, name: this.heatNorm(country) === this.heatNorm(name) ? name : name + ', ' + country, iso: iso, country: country, cont: this.contByIso[iso], lat: lat, lon: lon, pop: pop, norm: this.heatNorm(name) });
+    });
     list.sort((a, b) => b.pop - a.pop || a.city.localeCompare(b.city));
-    this.placeLocal = local;
     this.placeList = list;
     return list;
   }
@@ -524,7 +514,7 @@ class App {
     } else {
       const mine = here.filter((p) => p.iso === iso);
       html = mine.map((p) => chip('pkCity', all.indexOf(p), p.city, sel && sel.name === p.name)).join('');
-      hint = 'Pick a city in ' + this.countryName(iso) + (mine.length > 1 ? ', biggest first' : '');
+      hint = 'Pick a ' + (mine.some((p) => p.pop < 0) ? 'city or island' : 'city') + ' in ' + this.countryName(iso) + (mine.length > 1 ? ', biggest first' : '');
     }
     $('pk-stage').className = cont ? '' : 'continents';
     put('pk-stage', html);
@@ -750,8 +740,8 @@ class App {
     if (!s.rcLoading) $('rc-source-row').hidden = s.rcMode !== 'live';
     $('rc-sources').innerHTML = v.rcSources.map((x) => chip('rcSource', x.id, x.label, s.rcSource === x.id)).join('');
     $('rc-place').textContent = v.rcShownName ? this.placeLabel(v.rcShownName) : '';
-    const own = s.rcPlace && s.rcPlace.pop && s.rcPlace.name === v.rcShownName;
-    $('rc-pop').textContent = own ? 'population ' + this.fmtPop(s.rcPlace.pop) : v.rcShownName ? this.placePop(v.rcShownName) : '';
+    const own = s.rcPlace && s.rcPlace.pop && s.rcPlace.name === v.rcShownName ? s.rcPlace.pop : 0; // -1 = known place, no figure to show
+    $('rc-pop').textContent = own > 0 ? 'population ' + this.fmtPop(own) : own < 0 ? '' : v.rcShownName ? this.placePop(v.rcShownName) : '';
     $('rc-status').textContent = v.rcStatus;
 
     $('rc-y').innerHTML = ch.yTicks.map((t) => `<span style="top:${t.y}%">${esc(t.label)}</span>`).join('');
@@ -1023,7 +1013,7 @@ class App {
     if (name === 'pkCont') this.openLevel(v, '');
     if (name === 'pkIso') this.openLevel(s.pkCont, v);
     if (name === 'pkCity') this.goTo(this.places()[+v], true);
-    if (name === 'surprise') { const all = this.places().filter((p) => p.pop > 300000); this.goTo(all[Math.floor(Math.random() * all.length)]); }
+    if (name === 'surprise') { const all = this.places().filter((p) => p.pop > 300000 && (!this.rcLiveDown || this.heatStored(p))); this.goTo(all[Math.floor(Math.random() * all.length)]); }
     if (name === 'rcSpan') this.setState({ rcSpan: v }, () => this.loadRc());
     if (name === 'rcUnit') this.setState({ rcUnit: v });
     if (name === 'rcSource') this.setState({ rcSource: v }, () => this.loadRc());

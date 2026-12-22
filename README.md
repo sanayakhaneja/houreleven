@@ -13,3 +13,5 @@ Plain HTML, CSS and JavaScript. There is nothing to install or build; open the s
 | `weather-data.js` | Hazard profiles by city |
 | `world-map.js` | Map outlines |
 | `netlify.toml` | Hosting settings |
+
+Places and populations: [GeoNames](https://www.geonames.org/), CC BY 4.0. Weather: [Open-Meteo](https://open-meteo.com/), CC BY 4.0, and NASA POWER.

@@ -101,6 +101,7 @@ h2 { font-size: 18px; line-height: 1.35; letter-spacing: .16em; text-transform: 
 #rc-avg { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
 #rc-avg b { width: 22px; height: 3px; background: var(--ink); }
 #rc-summary { min-height: 60px; display: flex; align-items: center; padding-inline-start: 16px; border-inline-start: 1.5px solid var(--ink); font-size: 18px; line-height: 1.6; }
+.credit a { color: inherit; }
 .credit { font-size: 13px; line-height: 1.6; color: var(--soft); }
 
 #rk-msg { font-size: 13px; color: var(--green); }
