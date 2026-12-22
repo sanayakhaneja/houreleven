@@ -68,7 +68,6 @@ input::placeholder { color: var(--soft); opacity: 1; }
 .tile { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 16px; border: 1.5px solid var(--line); border-radius: 16px; background: rgba(255, 255, 255, .6); text-align: start; cursor: pointer; transition: background .15s, color .15s; }
 .tile b { font: 500 21px/1.15 Archivo, Inter, Arial, sans-serif; }
 .tile:hover { background: var(--ink); color: var(--rail); }
-.chip small { font-size: 12px; opacity: .75; }
 .pick-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1.5px dashed rgba(15, 59, 52, .3); }
 #pk-hint { font-size: 13px; color: var(--soft); }
 .pick-foot .chip { flex: none; }

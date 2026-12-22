@@ -510,27 +510,21 @@ class App {
     const all = this.places();
     // redraw only what changed, so a loading chart never interrupts the animation
     const put = (id, html) => { const el = $(id); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
-    const count = (n, one, many) => n.toLocaleString('en') + ' ' + (n === 1 ? one : many);
     const here = cont ? all.filter((p) => p.cont === cont) : all;
     const contName = cont ? HE.continents[cont].name : '';
 
     let html, hint;
     if (!cont) {
-      html = Object.keys(HE.continents).map((k) => {
-        const mine = all.filter((p) => p.cont === k);
-        return `<button type="button" class="tile" data-act="pkCont" data-v="${k}"><b>${HE.continents[k].name}</b><span>${count(new Set(mine.map((p) => p.iso)).size, 'country', 'countries')}, ${count(mine.length, 'city', 'cities')}</span></button>`;
-      }).join('');
+      html = Object.keys(HE.continents).map((k) => `<button type="button" class="tile" data-act="pkCont" data-v="${k}"><b>${HE.continents[k].name}</b></button>`).join('');
       hint = 'Pick a continent to open its countries';
     } else if (!iso) {
-      const n = {};
-      here.forEach((p) => { n[p.iso] = (n[p.iso] || 0) + 1; });
-      const list = Object.keys(n).map((k) => ({ iso: k, name: this.countryName(k), n: n[k] })).sort((a, b) => a.name.localeCompare(b.name));
-      html = list.map((c) => `<button type="button" class="chip" data-act="pkIso" data-v="${c.iso}">${esc(c.name)} <small>${c.n}</small></button>`).join('');
-      hint = count(list.length, 'country or territory', 'countries and territories') + ' in ' + contName;
+      const list = [...new Set(here.map((p) => p.iso))].map((k) => ({ iso: k, name: this.countryName(k) })).sort((a, b) => a.name.localeCompare(b.name));
+      html = list.map((c) => chip('pkIso', c.iso, c.name, false)).join('');
+      hint = 'Pick a country or territory in ' + contName;
     } else {
       const mine = here.filter((p) => p.iso === iso);
       html = mine.map((p) => chip('pkCity', all.indexOf(p), p.city, sel && sel.name === p.name)).join('');
-      hint = count(mine.length, 'city', 'cities') + ' in ' + this.countryName(iso) + (mine.length > 1 ? ', biggest first' : '');
+      hint = 'Pick a city in ' + this.countryName(iso) + (mine.length > 1 ? ', biggest first' : '');
     }
     $('pk-stage').className = cont ? '' : 'continents';
     put('pk-stage', html);
