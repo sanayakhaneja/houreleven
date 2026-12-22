@@ -329,73 +329,78 @@ class App {
     return this.rcCities.find((c) => c.name === this.state.rcCity) || this.rcCities[0];
   }
 
-  loadRc() {
+  // A finished series from this browser's own copy, or null. ERA5's free service counts one long request as
+  // hundreds of calls, so nothing is asked for twice, and a long record also answers the shorter timespans.
+  rcFromCache(source, city, span) {
+    const day = (t) => new Date(t).toDateString();
+    const fresh = (e) => (span.bucket === 'year' ? new Date(e.t).getFullYear() === new Date().getFullYear() : day(e.t) === day(Date.now()));
+    const list = span.bucket === 'year' ? this.rcSpans.filter((s) => s.bucket === 'year' && s.years >= span.years) : [span];
+    for (const s of list) {
+      const e = this.heatCacheGet(this.rcKey(source, city, s));
+      if (e && e.d && e.d.length && fresh(e)) return e.d.map((x) => ({ label: x[0], c: x[1], n: x[2] })).slice(span.years ? -span.years : 0);
+    }
+    return null;
+  }
+
+  rcKey(source, city, span) {
+    return source + '|' + Number(city.lat).toFixed(2) + ',' + Number(city.lon).toFixed(2) + '|' + span.label;
+  }
+
+  // one live archive's daily readings, averaged into weeks or whole years
+  async rcFromLive(source, city, span) {
+    const end = new Date(Date.now() - 6 * 86400000);
+    let start = new Date(end.getTime() - (span.bucket === 'year' ? (span.years + 1) * 366 : span.days) * 86400000);
+    const floor = new Date(source === 'nasa' ? '1981-01-01' : '1940-01-01');
+    if (start < floor) start = floor;
+    const timeout = new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), 15000));
+    const { times, temps } = await Promise.race([this.fetchSeries(source, city, start, end), timeout]);
+    const buckets = new Map();
+    times.forEach((t, i) => {
+      if (temps[i] == null) return;
+      const key = span.bucket === 'week' ? this.dayLabel(times[i - i % 7]) : t.slice(0, 4); // a week is named by its first day
+      const b = buckets.get(key) || { label: key, sum: 0, n: 0 };
+      b.sum += temps[i];
+      b.n++;
+      buckets.set(key, b);
+    });
+    // whole years only, and no stray day at the end posing as a week
+    let data = [...buckets.values()].map((b) => ({ label: b.label, c: b.sum / b.n, n: b.n })).filter((d) => d.n >= (span.bucket === 'year' ? 360 : 4));
+    if (span.years) data = data.slice(-span.years);
+    if (!data.length) throw new Error('empty');
+    this.heatCachePut(this.rcKey(source, city, span), data);
+    return data;
+  }
+
+  // chosen archive first, then the other one, then the record stored in the page
+  async loadRc() {
     const token = ++this.rcToken;
     const city = this.rcLocation();
     const span = this.rcSpans.find((s) => s.label === this.state.rcSpan);
     if (!city || !span) return;
-    const end = new Date(Date.now() - 6 * 86400000);
-    const fetchDays = span.bucket === 'year' ? (span.years + 1) * 366 : span.days;
-    let start = new Date(end.getTime() - fetchDays * 86400000);
-    const source = this.state.rcSource || 'openmeteo';
-    const floor = new Date(source === 'nasa' ? '1981-01-01' : '1940-01-01');
-    if (start < floor) start = floor;
+    const chosen = this.state.rcSource;
+    const order = [chosen, chosen === 'nasa' ? 'openmeteo' : 'nasa'];
+    this.down = this.down || {}; // when each archive last refused; it is left alone for a minute
+    const show = (data, used) => this.setState({ rcData: data, rcUsed: used, rcLoading: false, rcError: null, rcMode: 'live', rcStoredName: '', rcStoredKm: 0 });
     this.setState({ rcLoading: true, rcError: null });
-    const cacheKey = source + '|' + Number(city.lat).toFixed(2) + ',' + Number(city.lon).toFixed(2) + '|' + span.label;
-    const liveDown = this.rcLiveDown && Date.now() - this.rcLiveDown < 300000;
-    const fallback = () => {
-      if (token !== this.rcToken) return;
-      const saved = this.heatCacheGet(cacheKey);
-      if (saved && saved.d && saved.d.length) {
-        this.setState({ rcData: saved.d.map((x) => ({ label: x[0], c: x[1], n: x[2] })), rcLoading: false, rcError: null, rcMode: 'saved', rcStoredName: '', rcStoredKm: 0, rcSavedAt: saved.t });
-        return;
-      }
-      const st = this.storedSeries(city, span);
-      if (st) { this.setState({ rcData: st.data, rcLoading: false, rcError: null, rcMode: 'stored', rcStoredName: st.name, rcStoredKm: st.km }); return; }
-      const nStored = this.heatDb ? this.heatDb.cities.length : 0;
-      this.setState({ rcData: [], rcLoading: false, rcMode: '', rcError: nStored
-        ? 'the live weather archive can\'t be reached from this page, and ' + String(city.name).split(',')[0] + ' is not among the ' + nStored + ' stored cities — try a nearby large city.'
-        : 'could not reach the weather archive — try again in a moment.' });
-    };
-    if (liveDown && this.heatDb) { fallback(); return; }
-    const timeout = new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), 15000));
-    Promise.race([this.fetchSeries(source, city, start, end), timeout])
-      .then((series) => {
-        if (token !== this.rcToken) return;
-        const times = series.times;
-        const temps = series.temps;
-        const buckets = {};
-        const order = [];
-        for (let i = 0; i < times.length; i++) {
-          if (temps[i] == null) continue;
-          let key;
-          if (span.bucket === 'day') key = times[i];
-          else if (span.bucket === 'week') key = this.dayLabel(times[i - i % 7]); // the week starting on this day
-          else if (span.bucket === 'month') key = times[i].slice(0, 7);
-          else key = times[i].slice(0, 4);
-          if (!buckets[key]) { buckets[key] = { sum: 0, n: 0 }; order.push(key); }
-          buckets[key].sum += temps[i];
-          buckets[key].n++;
-        }
-        const data = order.map((k) => ({ label: k, c: buckets[k].sum / buckets[k].n, n: buckets[k].n }));
-        let clean = data;
-        if (span.bucket === 'year') {
-          // keep only complete calendar years (drop the partial earliest + the in-progress current year)
-          clean = data.filter((d) => d.n >= 360);
-          // keep the most recent `years` of them
-          if (clean.length > span.years) clean = clean.slice(clean.length - span.years);
-        }
-        if (span.bucket === 'week') clean = data.filter((d) => d.n >= 4); // a stray day at the end is not a week
-        if (!clean.length) throw new Error('empty');
+    for (const source of order) {
+      const have = this.rcFromCache(source, city, span);
+      if (have) { show(have, source); return; }
+      if (Date.now() - (this.down[source] || 0) < 60000) continue;
+      try {
+        const data = await this.rcFromLive(source, city, span);
+        this.down[source] = 0;
         this.rcLiveDown = 0;
-        this.heatCachePut(cacheKey, clean);
-        this.setState({ rcData: clean, rcLoading: false, rcMode: 'live', rcStoredName: '', rcStoredKm: 0 });
-      })
-      .catch(() => {
+        if (token === this.rcToken) show(data, source);
+        return;
+      } catch (e) {
+        this.down[source] = Date.now();
         if (token !== this.rcToken) return;
-        this.rcLiveDown = Date.now();
-        fallback();
-      });
+      }
+    }
+    this.rcLiveDown = Date.now();
+    const st = this.storedSeries(city, span);
+    if (st) { this.setState({ rcData: st.data, rcLoading: false, rcError: null, rcMode: 'stored', rcStoredName: st.name, rcStoredKm: st.km }); return; }
+    this.setState({ rcData: [], rcLoading: false, rcMode: '', rcError: 'the weather archives are not answering right now, and ' + this.placeLabel(city.name).split(',')[0] + ' has no stored record — try again in a minute, or pick a nearby large city.' });
   }
 
   tempColor(c) {
@@ -608,7 +613,7 @@ class App {
       { id: 'openmeteo', label: 'ERA5', credit: 'open-meteo historical weather archive (era5 reanalysis)' },
       { id: 'nasa', label: 'NASA POWER', credit: 'nasa power · merra-2 reanalysis (daily mean t2m, from 1981)' },
     ];
-    const rcSourceObj = rcSources.find((s) => s.id === (this.state.rcSource || 'openmeteo')) || rcSources[0];
+    const rcSourceObj = rcSources.find((s) => s.id === (this.state.rcUsed || this.state.rcSource)) || rcSources[0];
     const rcStoredMode = this.state.rcMode === 'stored' && !!this.heatDb;
     const rcSavedMode = this.state.rcMode === 'saved';
     const rcSourceCredit = rcStoredMode ? this.heatDb.meta.credit + ' — a regional estimate, not a station reading; the live archive was not reachable'
@@ -709,6 +714,10 @@ class App {
     else if (this.state.rcError) rcStatus = this.state.rcError;
     else rcStatus = (span.years && cd.length < span.years ? 'full record, ' + cd[0].label + '–' + cd[cd.length - 1].label : 'last ' + this.state.rcSpan.replace(/^1 /, '')) + ' · each point = one ' + rcStepNoun + ' (' + this.state.rcData.length + ' of them)'
       + (rcStoredMode ? ' · stored record' + (this.state.rcStoredKm ? ' — nearest stored city, ' + this.state.rcStoredKm + ' km from ' + this.placeLabel(rcLoc.name).split(',')[0] : '') : (rcSavedMode ? ' · saved copy' : ''));
+    if (this.state.rcMode === 'live' && !this.state.rcLoading && this.state.rcUsed !== this.state.rcSource) {
+      const want = rcSources.find((s) => s.id === this.state.rcSource).label;
+      rcStatus += ' · ' + want + ' is busy, so this is ' + rcSourceObj.label;
+    }
     let rcSummary = '';
     if (!this.state.rcLoading && !this.state.rcError && this.state.rcData.length > 1) {
       const vals = this.state.rcData.map((d) => toUnit(d.c));
@@ -744,7 +753,7 @@ class App {
     $('rc-spans').innerHTML = this.rcSpans.map((x) => chip('rcSpan', x.label, x.label, s.rcSpan === x.label)).join('');
     $('rc-units').innerHTML = ['celsius', 'fahrenheit'].map((u) => chip('rcUnit', u, '°' + u[0], s.rcUnit === u)).join('');
     // the two live archives only matter where the page can reach them
-    $('rc-source-row').hidden = s.rcMode !== 'live';
+    if (!s.rcLoading) $('rc-source-row').hidden = s.rcMode !== 'live';
     $('rc-sources').innerHTML = v.rcSources.map((x) => chip('rcSource', x.id, x.label, s.rcSource === x.id)).join('');
     $('rc-place').textContent = v.rcShownName ? this.placeLabel(v.rcShownName) : '';
     const own = s.rcPlace && s.rcPlace.pop && s.rcPlace.name === v.rcShownName;
