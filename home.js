@@ -142,7 +142,7 @@ HE.home = (() => {
   const cityId = () => (packFor(place) || {}).id;
   const base = () => { const w = info.heat.data.filter((x) => +x.label >= 1961).slice(0, 20); return { c: w.reduce((t, x) => t + x.c, 0) / w.length, a: w[0].label, b: w[w.length - 1].label }; };
   const TPL = { HWAV: 'heat', IFLD: 'rain', CFLD: 'coastal', WFIR: 'wildfire', HRCN: 'cyclone', TRND: 'storm', SWND: 'storm', DRGT: 'drought' };
-  const FAM = [['sea', /sea level|coastal|sinking|subsid/i, 'relative sea level rise'], ['storm', /typhoon|hurricane|cyclone/i, 'tropical cyclone'], ['fire', /fire|smoke|air quality|haze|dust/i, 'wildland fire + fine particles (PM2.5)'], ['water', /flood|rain|monsoon/i, 'pluvial + fluvial flooding'], ['storm', /storm/i, 'severe convective storm'], ['dry', /drought|water|snowpack/i, 'hydrological drought'], ['heat', /./, 'extreme heat event']];
+  const FAM = [['sea', /sea level|coastal|sinking|subsid/i, 'relative sea level rise'], ['storm', /typhoon|hurricane|cyclone/i, 'tropical cyclone'], ['fire', /fire|smoke|air quality|haze|dust/i, 'wildland fire + fine particles (PM2.5)'], ['storm', /^storm/i, 'severe convective storm'], ['water', /flood|rain|monsoon/i, 'pluvial + fluvial flooding'], ['storm', /storm/i, 'severe convective storm'], ['dry', /drought|water|snowpack/i, 'hydrological drought'], ['heat', /./, 'extreme heat event']];
   const fam = (h) => FAM.find((f) => f[1].test(h));
   function hazardList() {
     const p = stormFor(place);
