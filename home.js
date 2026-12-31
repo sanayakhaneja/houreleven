@@ -106,10 +106,10 @@ HE.home = (() => {
   const STATION = { nyc: 'NYCthr', la: 'LAXthr', sf: 'SFOthr', chi: 'ORDthr', sea: 'SEAthr', bos: 'BOSthr' };
   const acis = (what, q) => getJson('https://data.rcc-acis.org/' + what + '?params=' + encodeURIComponent(JSON.stringify(q)));
   async function getStation(p) {
-    const pack = packFor(p); if (pack) return STATION[pack.id];
+    const pack = packFor(p); if (pack) return [STATION[pack.id]];
     const j = await acis('StnMeta', { bbox: [p.lon - .4, p.lat - .3, p.lon + .4, p.lat + .3].join(','), elems: 'maxt', meta: 'name,sids,ll,valid_daterange' });
     const ok = j.meta.filter((s) => s.valid_daterange[0].length && s.valid_daterange[0][0] < '1980' && s.valid_daterange[0][1] > String(new Date().getFullYear() - 1) + '-11').sort((a, b) => app.heatKm(p.lat, p.lon, a.ll[1], a.ll[0]) - app.heatKm(p.lat, p.lon, b.ll[1], b.ll[0]));
-    if (!ok.length) throw new Error('no station'); return ok[0].sids[0].split(' ')[0];
+    return ok.slice(0, 6).map((s) => s.sids[0].split(' ')[0]);
   }
   async function getToday(p) {
     if (p.iso !== 'US') {
@@ -121,9 +121,12 @@ HE.home = (() => {
     const t = { temp: f.temperature, night, name: f.name, text: f.detailedForecast, unit: '°F', date: day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }), src: 'National Weather Service', url: 'https://www.weather.gov/' };
     try {
       const md = day.toISOString().slice(5, 10) === '02-29' ? '02-28' : day.toISOString().slice(5, 10), last = day.getUTCFullYear() - 1;
-      const r = await acis('StnData', { sid: await getStation(p), sdate: last - 99 + '-' + md, edate: last + '-' + md, elems: [{ name: night ? 'mint' : 'maxt', interval: [1, 0, 0], duration: 1 }], meta: 'name' });
-      const rows = r.data.map((x) => ({ label: x[0].slice(0, 4), v: parseFloat(x[1]) })).filter((x) => isFinite(x.v));
-      if (rows.length > 25) { t.rows = rows; t.station = r.meta.name; }
+      for (const sid of await getStation(p)) {
+        const r = await acis('StnData', { sid, sdate: last - 99 + '-' + md, edate: last + '-' + md, elems: [{ name: night ? 'mint' : 'maxt', interval: [1, 0, 0], duration: 1 }], meta: 'name' });
+        const rows = r.data.map((x) => ({ label: x[0].slice(0, 4), v: parseFloat(x[1]) })).filter((x) => isFinite(x.v));
+        // a station needs a long record and most of 1991 to 2020 for the average to be fair
+        if (rows.length >= 40 && rows.filter((x) => +x.label >= 1991 && +x.label <= 2020).length >= 24) { t.rows = rows; t.station = r.meta.name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()); break; }
+      }
     } catch (e) {}
     return t;
   }
