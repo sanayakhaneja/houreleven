@@ -25,20 +25,18 @@
       <p class="lead"><label for="q">Where is home?</label></p>
       <form id="find" role="search"><input type="text" id="q" placeholder="Type your city" autocomplete="off"><button class="btn solid">Go</button></form>
       <div id="hits" role="group" aria-label="Matching cities" hidden></div>
-      <div class="row" id="packs"></div>
+      <div class="row" id="packs" role="group" aria-label="Cities"></div>
+      <p class="lead">What do you care about? Pick one or more.</p>
+      <div class="row" id="cares" role="group" aria-label="Topics"></div>
+      <p id="ask-err" class="err" role="alert"></p>
+      <button type="button" class="btn solid wide" id="build" data-act="build">Build my page</button>
     </div>
     <figure><canvas class="art" id="cv-hero" role="img" aria-label="A spiral of one hundred seeds, each one a year of New York temperatures, turning darker toward the edge"></canvas><figcaption>One hundred years of New York, one seed a year. Darker ran hotter.</figcaption></figure>
-  </section>
-  <section id="topics" hidden>
-    <h1 id="topics-h">What do you care about?</h1>
-    <p class="lead">Pick one or more. Your facts, habits and articles change to match.</p>
-    <div id="cares"></div>
-    <button type="button" class="btn solid wide" data-act="start">Build my page</button>
   </section>
   <section id="page" hidden>
     <div id="dots" aria-hidden="true"></div>
     <div id="deck" tabindex="0" role="group" aria-label="Your cards. Use the left and right arrow keys."></div>
-    <div id="ctl"><button type="button" class="btn" id="prev" data-act="prev" aria-label="Previous card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button type="button" class="btn" data-act="topics">My topics</button><span id="count" hidden></span><button type="button" class="btn solid" id="next" data-act="next" aria-label="Next card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+    <div id="ctl"><button type="button" class="btn" id="prev" data-act="prev" aria-label="Previous card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button type="button" class="btn" data-act="change">City & topics</button><span id="count" hidden></span><button type="button" class="btn solid" id="next" data-act="next" aria-label="Next card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
   </section>
   <section id="join" hidden></section>
   <p id="say" role="status"></p>

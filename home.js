@@ -353,11 +353,11 @@ HE.home = (() => {
   }
   const go = (i) => { const d = $('deck'), c = cards()[Math.max(0, Math.min(cards().length - 1, i))]; d.scrollTo({ left: c.offsetLeft + c.offsetWidth / 2 - d.clientWidth / 2, behavior: art.still ? 'auto' : 'smooth' }); };
 
-  function step(s) { ['ask', 'topics', 'page', 'join'].forEach((id) => { $(id).hidden = id !== s; }); document.body.dataset.step = s; $('tabs').hidden = s !== 'page' && s !== 'join'; [...$('tabs').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s))); $('city').hidden = s === 'ask'; if (place) $('city').textContent = place.name; }
+  function step(s) { ['ask', 'page', 'join'].forEach((id) => { $(id).hidden = id !== s; }); document.body.dataset.step = s; $('tabs').hidden = s !== 'page' && s !== 'join'; [...$('tabs').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s))); $('city').hidden = s === 'ask'; if (place) $('city').textContent = place.name; }
   function drawCares() { $('cares').innerHTML = Object.keys(CARES).map((c) => `<button type="button" class="btn" data-act="care" data-v="${c}" aria-pressed="${cares.includes(c)}">${CARES[c]}</button>`).join(''); }
-  function open(p, skip) {
-    const t = ++token; stopArt(); place = p; info = {}; $('hits').hidden = true; $('q').value = '';
-    history.replaceState(null, '', location.search + link(p));
+  // The start screen holds both choices. Picking a city begins loading it, so the page is ready when they tap Build.
+  function open(p) {
+    const t = ++token; stopArt(); place = p; info = {}; $('hits').hidden = true; $('q').value = packFor(p) ? '' : label(p); drawStart();
     const set = (k, v, ids) => { if (t !== token) return; info[k] = v; if (!$('page').hidden) ids.forEach(paint); };
     getHeat(p).catch(() => null).then((h) => { set('heat', h, ['heat']); });
     getToday(p).catch(() => null).then((x) => set('today', x, ['today']));
@@ -365,10 +365,14 @@ HE.home = (() => {
       getNow(p).catch(() => null).then((a) => set('now', a, ['today']));
       getRisk(p).catch(() => null).then((r) => { set('risk', r, ['hazards', 'gRisk']); return r ? getPast(r).catch(() => null) : null; }).then((d) => set('past', d, ['gPast']));
     } else info.risk = null;
-    if (cares.length || skip) page(); else pickTopics();
   }
-  function pickTopics() { step('topics'); $('topics-h').textContent = 'What do you care about in ' + place.name + '?'; drawCares(); scrollTo(0, 0); }
-  function page() { step('page'); build(); scrollTo(0, 0); save(); }
+  function drawStart() {
+    const id = place && cityId();
+    $('packs').innerHTML = HE.packs.city.map((c) => `<button type="button" class="btn" data-act="pack" data-v="${c.id}" aria-pressed="${c.id === id}">${esc(c.short)}</button>`).join('');
+    drawCares(); $('build').textContent = place ? 'Build my ' + (packFor(place) || { short: place.name }).short + ' page' : 'Build my page';
+  }
+  function begin() { step('ask'); drawStart(); homeArt(); $('ask-err').textContent = ''; scrollTo(0, 0); }
+  function page() { history.replaceState(null, '', location.pathname + location.search + link(place)); step('page'); build(); scrollTo(0, 0); save(); }
   function involved() {
     const id = cityId(), e = events(), o = HE.orgs[id];
     $('join').innerHTML = `<h1>Get involved in ${esc(place.name)}</h1>${o ? `<div class="two"><section><h2>What’s on</h2>${e.length ? `<ul class="ev">${e.map(evRow).join('')}</ul>` : '<p>Nothing listed right now. Try the groups here, they post new dates often.</p>'}<p class="note">Check with the host before you go. Checked December 31, 2026.</p></section><section><h2>Who to join</h2><ul class="orgs">${o.map((x) => `<li><a href="${esc(x[2])}" target="_blank" rel="noopener"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></a></li>`).join('')}</ul></section></div>` : `<p>We haven’t gathered groups & events for ${esc(place.name)} yet. New York, Los Angeles & San Francisco are first.</p>`}<p class="fema">This product uses the Federal Emergency Management Agency’s OpenFEMA API, but is not endorsed by FEMA. In an emergency, follow your local officials.</p>`;
@@ -376,13 +380,24 @@ HE.home = (() => {
   function say(t) { $('say').textContent = t; clearTimeout(say.t); say.t = setTimeout(() => { $('say').textContent = ''; }, 3000); }
   const copy = (text, ok) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => say(ok)).catch(() => say('Copying is blocked here. Select the text instead.'));
 
-  let hits = [];
+  let hits = [], findCity;
+  const sure = () => hits.length === 1 || app.heatNorm(hits[0].name) === app.heatNorm($('q').value);
   const acts = {
-    pack: (v) => open(fromPack(HE.packs.city.find((c) => c.id === v))), hit: (v) => open(hits[+v]),
+    pack: (v) => { open(fromPack(HE.packs.city.find((c) => c.id === v))); $('ask-err').textContent = ''; $('packs').querySelector(`[data-v="${v}"]`).focus(); }, hit: (v) => { open(hits[+v]); $('ask-err').textContent = ''; $('build').focus(); },
     care: (v) => { cares = cares.includes(v) ? cares.filter((c) => c !== v) : cares.concat(v); drawCares(); $('cares').querySelector(`[data-v="${v}"]`).focus(); },
-    topics: pickTopics, start: page, change: () => { step('ask'); homeArt(); history.replaceState(null, '', location.pathname + location.search); $('q').focus(); },
+    change: begin,
+    build: async () => {
+      const typed = $('q').value.trim();
+      if (typed && !(place && typed === label(place))) {
+        await findCity();
+        if (!hits.length || !sure()) { $('ask-err').textContent = hits.length ? 'Pick your city from the list.' : 'We can’t find that city. Try another spelling.'; return; }
+        open(hits[0]);
+      }
+      if (!place) { $('ask-err').textContent = 'Pick a city first.'; $('q').focus(); return; }
+      page();
+    },
     view: (v) => { if (v === 'join') involved(); step(v); scrollTo(0, 0); if (v === 'page') onCard(); },
-    prev: () => go(at() - 1), next: () => go(at() + 1), more: () => go(today.length + 2), retry: () => open(place, true),
+    prev: () => go(at() - 1), next: () => go(at() + 1), more: () => go(today.length + 2), retry: () => { open(place); page(); },
     guess: (v) => { const [id, g] = v.split('|'); guessed(id); info.g[id] = g; paint(id); },
     slideGuess: (id) => { guessed(id); info.g[id] = +$('hc-' + id).querySelector('input').value; paint(id); },
     pin: (v) => { info.pin = v === '' ? null : +v; info.yr = +$('hc-heat').querySelector('input').value; paint('heat'); },
@@ -414,22 +429,22 @@ HE.home = (() => {
 
   function start() {
     const s = load(); cares = Array.isArray(s.cares) ? s.cares.filter((c) => CARES[c]) : []; if (s.mine) mine = Object.assign(mine, s.mine);
-    $('packs').innerHTML = HE.packs.city.map((c) => btn('pack', c.id, esc(c.short))).join('');
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && acts[b.dataset.act]) acts[b.dataset.act](b.dataset.v); });
     document.addEventListener('input', (e) => { const r = e.target.dataset && e.target.dataset.range; if (!r) return; const v = +e.target.value; if (ranges[r]) ranges[r](v, e.target); else $('v-' + r).textContent = v + (e.target.dataset.unit || ''); });
     document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id !== 'sign-form') return; const n = $('su-name').value.trim(), m = $('su-mail').value.trim(); if (!n || !/^\S+@\S+\.\S+$/.test(m)) { $('su-err').textContent = !n ? 'Add your name.' : 'Check your email address.'; $(n ? 'su-mail' : 'su-name').focus(); return; } sign(n); });
     let timer, n = 0;
     const run = async () => { const q = $('q').value.trim(), m = ++n; if (q.length < 2) { $('hits').hidden = true; return; } const r = await search(q); if (m !== n) return; hits = r; $('hits').hidden = false; $('hits').innerHTML = r.length ? r.map((p, i) => `<button type="button" data-act="hit" data-v="${i}">${esc(p.name)}<small>${esc([p.admin, app.countryName(p.iso)].filter((x) => x && x !== p.name).join(', '))}</small></button>`).join('') : '<p>No city by that name. Try another spelling.</p>'; };
     $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
-    $('find').addEventListener('submit', async () => { clearTimeout(timer); await run(); if (hits.length && !$('hits').hidden && (hits.length === 1 || app.heatNorm(hits[0].name) === app.heatNorm($('q').value))) open(hits[0]); });
+    findCity = () => { clearTimeout(timer); return run(); };
+    $('find').addEventListener('submit', async () => { await findCity(); if (hits.length && !$('hits').hidden && sure()) open(hits[0]); });
     $('deck').addEventListener('scroll', () => requestAnimationFrame(onCard), { passive: true });
     $('deck').addEventListener('keydown', (e) => { if (e.target.matches('input')) return; if (e.key === 'ArrowRight') { e.preventDefault(); go(at() + 1); } if (e.key === 'ArrowLeft') { e.preventDefault(); go(at() - 1); } });
     // "we can ___": the first words stay put, only the ending changes
     const W = ['change', 'learn', 'evolve', 'take agency', 'be part of the solution']; let w = 0;
     if (!art.still) setInterval(() => { w = (w + 1) % W.length; $('can').textContent = W[w]; }, 2200); else $('can').textContent = 'take agency';
     const p = fromHash() || (s.place && s.place.name && isFinite(s.place.lat) && isFinite(s.place.lon) ? s.place : null);
-    if (p) open(p); else { step('ask'); homeArt(); }
-    window.addEventListener('hashchange', () => { const x = fromHash(); if (x && (!place || x.name !== place.name)) open(x); });
+    begin(); if (p) open(p);
+    window.addEventListener('hashchange', () => { const x = fromHash(); if (x && (!place || x.name !== place.name)) { open(x); begin(); } });
   }
   return { start };
 })();

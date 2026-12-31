@@ -1,5 +1,5 @@
 // Newest version when online, last saved version when not. Only this site's own files are kept; live feeds are never stored.
-const NAME = 'hour-eleven-v5';
+const NAME = 'hour-eleven-v6';
 const FILES = ['./', 'styles.css', 'places.js', 'heat-data.js', 'weather-data.js', 'core.js', 'waste-atlas.js', 'city-packs.js', 'events.js', 'portal.js', 'journal.js', 'facts.js', 'art.js', 'home.js', 'fonts/yeseva-one.woff2', 'fonts/newsreader.woff2', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NAME).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== NAME).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
