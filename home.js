@@ -9,8 +9,9 @@ HE.home = (() => {
   const CARDS = {
     now: ['live', []], guess: ['learn', ['health', 'kids']], risks: ['learn', ['home', 'water']], ready: ['do', ['home', 'health', 'water', 'kids']],
     waste: ['do', ['food']], bins: ['learn', ['food', 'kids']], alerts: ['do', ['home', 'health', 'kids']], past: ['learn', ['home']],
-    good: ['learn', ['food', 'kids', 'health']], speak: ['do', ['home', 'water']], swap: ['do', ['food', 'home']],
+    trash: ['learn', ['food', 'water']], growing: ['learn', ['home', 'health', 'water']], good: ['learn', ['food', 'kids', 'health']], speak: ['do', ['home', 'water']], swap: ['do', ['food', 'home']],
   };
+  const PLUS = ['A weekly brief for your city', 'Alerts for every city you care about', 'Your actions, tracked over the year', 'Your whole page offline'];
   const KIND = { live: 'Right now', learn: 'Learn', do: 'Do' };
   // FEMA National Risk Index codes for weather and climate hazards (earthquakes and the like are left out)
   const HAZ = {
@@ -25,8 +26,6 @@ HE.home = (() => {
     WNTW: ['Winter storms', 'winter storms', ['home', 'kids'], 'Get ready for a day without power', 'Keep blankets, a flashlight and food that needs no cooking. Never run a generator or grill indoors.', 'https://www.ready.gov/winter-weather'],
     CWAV: ['Cold waves', 'extreme cold', ['health', 'kids'], 'Make one room easy to keep warm', 'Block drafts, and keep heaters well away from bedding and curtains.', 'https://www.ready.gov/winter-weather'],
     ISTM: ['Ice storms', 'ice storms', ['home'], 'Get ready for a day without power', 'Ice brings down lines. Keep a flashlight, blankets and food that needs no cooking.', 'https://www.ready.gov/winter-weather'],
-    HAIL: ['Hail', 'hail', ['home'], 'Move indoors at the first stones', 'Stay away from windows and skylights until it passes.', 'https://www.ready.gov/thunderstorms-lightning'],
-    LTNG: ['Lightning', 'lightning', ['health'], 'When you hear thunder, go inside', 'Stay in for 30 minutes after the last thunder you hear.', 'https://www.ready.gov/thunderstorms-lightning'],
   };
   const LEVEL = { 'Very High': 5, 'Relatively High': 4, 'Relatively Moderate': 3, 'Relatively Low': 2, 'Very Low': 1 };
   const WORD = ['', 'Very low', 'Low', 'Moderate', 'High', 'Very high'];
@@ -40,6 +39,8 @@ HE.home = (() => {
   // ---- places ----
   const packFor = (p) => HE.packs.city.find((c) => p && p.iso === c.iso && c.also.includes(app.heatNorm(p.name)) && app.heatKm(p.lat, p.lon, c.lat, c.lon) < 45) || null;
   const fromPack = (c) => ({ name: c.name, admin: c.admin, iso: c.iso, lat: c.lat, lon: c.lon });
+  const atlasFor = (p) => { const names = (packFor(p) || { also: [app.heatNorm(p.name)] }).also; return HE.wasteAtlas.find((w) => w[1] === p.iso && names.includes(app.heatNorm(w[0]))) || null; };
+  const stormFor = (p) => { const x = app.rkProfileFor(p.name); return x && x.hazards && x.hazards.length ? x : null; };
   const layer = (key) => { const c = packFor(place), s = HE.packs.state[place.iso + '|' + place.admin], n = HE.packs.country[place.iso]; return (c && c[key]) || (s && s[key]) || (n && n[key]) || null; };
   const link = (p) => '#our-home/' + [p.name, p.admin || '', p.iso || '', p.lat, p.lon].map(encodeURIComponent).join('/');
   function fromHash() {
@@ -137,7 +138,7 @@ HE.home = (() => {
       const r = info.risk;
       if (r === undefined) return wait;
       if (r === null) return failed('Risk ratings');
-      return `<h3>What ${esc(r.area)} is up against</h3><ul class="lv">${r.list.slice(0, 5).map((x) => `<li><span>${HAZ[x.code][0]}</span><i data-l="${x.level}" aria-hidden="true">${'<b></b>'.repeat(5)}</i><small>${WORD[x.level]}</small></li>`).join('')}</ul><p class="fine">Risk today compared with other US counties, from likely damage and who lives there. It is not a forecast of the future.</p>${packFor(place) ? '<a class="chip" href="#extreme-weather" data-act="hmWeather">See recent events and the science</a>' : ''}${source('https://hazards.fema.gov/nri/', 'FEMA National Risk Index')}`;
+      return `<h3>The biggest risks in ${esc(r.area)}</h3><ul class="lv">${r.list.slice(0, 5).map((x) => `<li><span>${HAZ[x.code][0]}</span><i data-l="${x.level}" aria-hidden="true">${'<b></b>'.repeat(5)}</i><small>${WORD[x.level]}</small></li>`).join('')}</ul><p class="fine">Risk today compared with other US counties, from likely damage and who lives there. It is not a forecast of the future.</p>${packFor(place) ? '<a class="chip" href="#extreme-weather" data-act="hmWeather">See recent events and the science</a>' : ''}${source('https://hazards.fema.gov/nri/', 'FEMA National Risk Index')}`;
     },
     ready() {
       if (info.risk === undefined) return wait;
@@ -152,13 +153,21 @@ HE.home = (() => {
       if (d === null) return failed('The disaster record');
       if (!d.length) return `<h3>No federal weather disasters since 2000</h3><p>Smaller events may not appear in this record.</p>${source('https://www.fema.gov/disaster/declarations', 'OpenFEMA')}`;
       const nice = (s) => s.toLowerCase().replace(/(^|[\s(-])[a-z]/g, (m) => m.toUpperCase()).replace(/\b(And|Of|The|From)\b/g, (m) => m.toLowerCase());
-      return `<p class="big">${d.length}</p><h3>federal weather and fire disaster declarations since 2000</h3><ul class="log">${d.slice(0, 4).map((x) => `<li><b>${x.declarationDate.slice(0, 4)}</b>${esc(nice(x.declarationTitle))}</li>`).join('')}</ul>${source('https://www.fema.gov/disaster/declarations', 'OpenFEMA, for ' + info.risk.area)}`;
+      return `<p class="big">${d.length}</p><h3>federal weather and fire disaster declarations since 2000</h3><ul class="log">${d.filter((x, i) => d.findIndex((y) => y.declarationTitle === x.declarationTitle && y.declarationDate.slice(0, 4) === x.declarationDate.slice(0, 4)) === i).slice(0, 4).map((x) => `<li><b>${x.declarationDate.slice(0, 4)}</b>${esc(nice(x.declarationTitle))}</li>`).join('')}</ul>${source('https://www.fema.gov/disaster/declarations', 'OpenFEMA, for ' + info.risk.area)}`;
     },
     bins() {
       const p = packFor(place), it = HE.binItems[quiz];
       if (!it) return `<p class="big">${score} of ${HE.binItems.length}</p><h3>${score > 6 ? 'You know your bins' : 'Now you know a few more'}</h3><p>Send this page to someone at home and see how they do.</p><button type="button" class="chip" data-act="hmQuizAgain">Play again</button>`;
       const a = info.bin;
       return `<h3>Which bin in ${esc(p.short)}?</h3><p class="item">${it[0]}</p><div class="opts three">${p.bins.map((b, i) => `<button type="button" class="chip${a != null ? (i === it[1] ? ' yes' : i === a ? ' no' : '') : ''}" data-act="hmBin" data-v="${i}"${a != null ? ' disabled' : ''}>${b}</button>`).join('')}</div><p role="status">${a != null ? `<b>${a === it[1] ? 'Right.' : 'It goes in ' + (/bin/.test(p.bins[it[1]]) ? 'the ' : '') + p.bins[it[1]].toLowerCase() + '.'}</b> ${it[2]}` : ''}</p>${a != null ? '<button type="button" class="chip" data-act="hmBinNext">Next item</button>' : ''}<p class="fine">${quiz + 1} of ${HE.binItems.length}</p>`;
+    },
+    trash() {
+      const w = atlasFor(place), row = (n, v) => { const l = Math.max(0, Math.min(5, Math.round(v))); return `<li><span>${n}</span><i data-l="${l}" aria-hidden="true">${'<b></b>'.repeat(5)}</i><small>${v} of 5</small></li>`; };
+      return `<h3>Where ${esc(place.name)}’s trash goes</h3><ul class="lv">${row('Recycling', w[2])}${row('Composting', w[3])}${row('Kept out of landfill', w[4])}</ul><p>${esc(w[5])}.</p><p class="fine">From your Waste Atlas. Scores are estimates and still need checking.</p>${source('', w[7])}`.replace('your Waste Atlas', 'the Hour Eleven Waste Atlas');
+    },
+    growing() {
+      const x = stormFor(place), h = x.hazards.slice(0, 4);
+      return `<h3>What is growing in ${esc(place.name)}</h3><ul class="log">${h.map((y) => `<li><b>${esc(y.level)}</b>${esc(y.h)}</li>`).join('')}</ul><a class="chip" href="#extreme-weather" data-act="hmWeather">See why, and recent events</a>${source('', 'Hour Eleven’s Extreme Weather page')}`;
     },
     waste() { const w = layer('waste'); return `<h3>${esc(w.title)}</h3><p>${esc(w.body)}</p>${source(w.url, w.src + ', checked ' + w.checked)}`; },
     alerts() { const w = layer('alerts'); return `<h3>${esc(w.title)}</h3><p>${esc(w.body)}</p>${source(w.url, w.src + ', checked ' + w.checked)}`; },
@@ -176,12 +185,15 @@ HE.home = (() => {
     const us = place.iso === 'US';
     order = Object.keys(CARDS).filter((id) => {
       if (id === 'bins') return !!packFor(place);
+      if (id === 'trash') return !!atlasFor(place);
+      if (id === 'growing') return !us && !!stormFor(place);
       if (['waste', 'good', 'alerts', 'speak'].includes(id)) return !!layer(id === 'speak' ? 'influence' : id);
       return us || id === 'guess' || id === 'swap';
     });
     const base = order.slice(), rank = (id) => (id === 'now' ? -99 : base.indexOf(id) - 6 * CARDS[id][1].filter((t) => cares.includes(t)).length);
     order.sort((a, b) => rank(a) - rank(b));
     $('hm-deck').innerHTML = order.map((id, i) => { const [k] = CARDS[id]; return `<article class="hc ${k}" id="hc-${id}" aria-label="Card ${i + 1} of ${order.length}"><header><span>${KIND[k]}</span></header><div class="hb"></div><footer></footer></article>`; }).join('')
+      + `<article class="hc plus" aria-label="Hour Eleven Plus"><header><span>Coming soon</span></header><div class="hb"><h3>Hour Eleven Plus</h3><p>Everything you just swiped stays free. Plus adds:</p><ul class="log">${PLUS.map((x) => `<li>${x}</li>`).join('')}</ul><p><b>Pay what feels fair, once a year.</b> Every price gets the same features.</p><div class="opts">${[15, 20, 25].map((n) => `<button type="button" class="chip" data-act="hmPlus" data-v="${n}">$${n}</button>`).join('')}</div><p id="hm-plus" role="status"></p></div></article>`
       + `<article class="hc end"><header><span>That is everything for today</span></header><div class="hb"><h3>${us ? 'Alerts update live. Your swap changes tomorrow.' : 'More is coming for ' + esc(place.name)}</h3><p>${us ? 'This page opens straight to ' + esc(place.name) + ' next time.' : 'Alerts, risk ratings and disaster records only cover the US so far.'}</p><button type="button" class="chip" data-act="hmShare">Copy a link to this page</button></div></article>`;
     order.forEach(paint);
     $('hm-deck').scrollLeft = 0;
@@ -253,9 +265,10 @@ HE.home = (() => {
     hmBinNext: () => { quiz++; info.bin = null; paint('bins'); },
     hmQuizAgain: () => { quiz = 0; score = 0; info.bin = null; paint('bins'); },
     hmCopy: () => copy(message(), 'Message copied'),
+    hmPlus: (v) => { $('hm-plus').textContent = 'This is a preview, so nothing was charged. $' + v + ' a year is what you would pay.'; },
     hmShare: () => copy(location.origin + location.pathname + link(place), 'Link copied'),
     hmRetry: () => open(place, true),
-    hmWeather: () => { app.state.rkQuery = packFor(place).short; app.rkFind(); },
+    hmWeather: () => { app.state.rkQuery = (packFor(place) || { short: place.name }).short; app.rkFind(); },
     hmHeat: () => { const c = place; app.goTo({ name: c.name.toLowerCase(), lat: c.lat, lon: c.lon, iso: c.iso, country: app.countryName(c.iso), pop: 0 }); },
   };
   let hits = [];

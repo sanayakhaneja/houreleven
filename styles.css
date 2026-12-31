@@ -266,3 +266,6 @@ blockquote { margin: 0; padding: 16px; border-radius: 16px; background: rgba(255
 #hm-ask { max-width: 780px; }
 @media (max-width: 820px) { .hero { grid-template-columns: 1fr; gap: 16px; } .hero .house { order: -1; width: 170px; } .ask { margin-top: 0; } }
 .log b { flex: none; }
+.hc.plus { background: var(--surface); border-color: var(--ink); }
+.hc.plus .lv b { background: #fff; }
+.log b { text-transform: capitalize; }
