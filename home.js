@@ -1,20 +1,18 @@
-// Hour Eleven: Our Home. One screen: pick a city, get a fact, say what you care about, then swipe today's five.
-// Five cards a day (alert, guess, learn, nature, do) rotate by date; everything else follows for anyone who wants more.
+// Hour Eleven: Our Home. Pick a city, then swipe the four things to do each day.
+// Every day opens with the weather against this same date in past years, then the bins, two facts, habits and articles.
+// What someone says they care about picks the facts, habits and articles, and orders everything after them.
 window.HE = window.HE || {};
 HE.home = (() => {
   const app = HE.data, art = HE.art;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const CARES = { home: 'My home', health: 'My health', food: 'Food & waste', water: 'Water', kids: 'My kids' };
-  // card id: [look, small label, what it matters to]
-  const CARDS = {
-    now: ['live', 'Right now', []],
-    gYear: ['guess', 'Take a guess', ['health']], gRisk: ['guess', 'Take a guess', ['home']], gPast: ['guess', 'Take a guess', ['home']], gMethane: ['guess', 'Take a guess', ['food']],
-    heat: ['learn', 'Heat Meter', ['health', 'kids']], hazards: ['learn', 'Extreme Weather', ['home', 'health', 'water']], rain: ['learn', 'Extreme Weather', ['water', 'home']], rivers: ['learn', 'Waste Atlas', ['food', 'water']], sorter: ['learn', 'Bin Sorter', ['food', 'kids']], impact: ['learn', 'Impact', ['food', 'kids']], good: ['learn', 'What is working', []],
-    spiral: ['nature', 'From nature', []], flock: ['nature', 'From nature', []], pond: ['nature', 'From nature', []], local: ['nature', 'From nature', ['water']],
-    waste: ['do', 'Do', ['food']], habits: ['do', 'Habit Swap Shop', ['food', 'home']], ready: ['do', 'Do', ['home', 'health', 'water', 'kids']], alerts: ['do', 'Do', ['home', 'kids']], speak: ['do', 'Do', ['home', 'water']], join: ['do', 'Get involved', []],
-  };
-  const DAILY = [['now'], ['gYear', 'gRisk', 'gMethane', 'gPast'], ['heat', 'hazards', 'rivers', 'rain'], ['spiral', 'local', 'flock', 'pond'], ['habits', 'waste', 'join', 'ready', 'speak', 'alerts']];
+  const CARES = { food: 'Food & waste', home: 'My home', health: 'My health', water: 'Water', kids: 'My kids' };
+  const CARDS = { today: 'Today', sorter: 'Bin Sorter Game', habits: 'Habit Hero', journal: 'Articles', heat: 'Heat Meter', hazards: 'Extreme Weather', rivers: 'Waste Atlas', shop: 'Habit Swap Shop', impact: 'Impact', gMethane: 'Take a guess', gRisk: 'Take a guess', gPast: 'Take a guess', spiral: 'Growth', join: 'Get involved' };
+  // tools that belong to a topic; facts.js adds the facts
+  const TOOLS = { food: ['gMethane', 'rivers', 'impact'], home: ['gRisk', 'gPast', 'shop'], health: ['heat', 'hazards'], water: ['hazards'], kids: ['heat'] };
+  const AREAS = { food: ['food'], home: ['home energy', 'stuff i buy'], health: ['getting around', 'headspace'], water: [], kids: ['headspace', 'reaching out'] };
+  const WATERY = ['tap', 'shower', 'coldwash', 'phantom', 'seasonal'];
+  const BEAT = { Compost: ['food'], Flooding: ['water', 'home'], Rain: ['water', 'home'], Storms: ['home', 'water'], 'Sea level': ['water', 'home'], Tides: ['water'], Ocean: ['water'], Heat: ['health', 'kids'], Winter: ['kids', 'health'], Climate: ['health'], Weather: ['home'], Policy: ['home'] };
   const HAZ = {
     HWAV: ['Heat waves', 'extreme heat', ['health', 'kids'], 'Check on someone who lives alone', 'Heat is most dangerous for older people, small children and homes without cooling. Agree now who you will call, and where you would go to cool off.', 'https://www.ready.gov/heat'],
     IFLD: ['Inland flooding', 'flooding', ['home', 'water'], 'Never walk or drive through floodwater', 'Know which streets near you flood first, and how you would get to higher ground. Renters’ and home insurance often leave floods out, so check yours.', 'https://www.ready.gov/floods'],
@@ -104,6 +102,32 @@ HE.home = (() => {
     return j.features.map((f) => f.properties).filter((a) => a.status === 'Actual' && !seen[a.event] && (seen[a.event] = 1)).sort((a, b) => (rank[a.severity] ?? 4) - (rank[b.severity] ?? 4));
   });
 
+  // Today against the same date in other years: the National Weather Service forecast, and official station records from the Applied Climate Information System.
+  const STATION = { nyc: 'NYCthr', la: 'LAXthr', sf: 'SFOthr', chi: 'ORDthr', sea: 'SEAthr', bos: 'BOSthr' };
+  const acis = (what, q) => getJson('https://data.rcc-acis.org/' + what + '?params=' + encodeURIComponent(JSON.stringify(q)));
+  async function getStation(p) {
+    const pack = packFor(p); if (pack) return STATION[pack.id];
+    const j = await acis('StnMeta', { bbox: [p.lon - .4, p.lat - .3, p.lon + .4, p.lat + .3].join(','), elems: 'maxt', meta: 'name,sids,ll,valid_daterange' });
+    const ok = j.meta.filter((s) => s.valid_daterange[0].length && s.valid_daterange[0][0] < '1980' && s.valid_daterange[0][1] > String(new Date().getFullYear() - 1) + '-11').sort((a, b) => app.heatKm(p.lat, p.lon, a.ll[1], a.ll[0]) - app.heatKm(p.lat, p.lon, b.ll[1], b.ll[0]));
+    if (!ok.length) throw new Error('no station'); return ok[0].sids[0].split(' ')[0];
+  }
+  async function getToday(p) {
+    if (p.iso !== 'US') {
+      const j = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1`), d = j.daily;
+      return { temp: d.temperature_2m_max[0], text: `Low of ${Math.round(d.temperature_2m_min[0])}°C. ${d.precipitation_probability_max[0]}% chance of rain or snow.`, unit: '°C', src: 'Open-Meteo', url: 'https://open-meteo.com/' };
+    }
+    const at = await getJson('https://api.weather.gov/points/' + p.lat.toFixed(4) + ',' + p.lon.toFixed(4)), f = (await getJson(at.properties.forecast)).properties.periods[0];
+    const night = !f.isDaytime, [y, m, d] = f.startTime.slice(0, 10).split('-').map(Number), day = new Date(Date.UTC(y, m - 1, d + (night && +f.startTime.slice(11, 13) >= 12 ? 1 : 0)));
+    const t = { temp: f.temperature, night, name: f.name, text: f.detailedForecast, unit: '°F', date: day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }), src: 'National Weather Service', url: 'https://www.weather.gov/' };
+    try {
+      const md = day.toISOString().slice(5, 10) === '02-29' ? '02-28' : day.toISOString().slice(5, 10), last = day.getUTCFullYear() - 1;
+      const r = await acis('StnData', { sid: await getStation(p), sdate: last - 99 + '-' + md, edate: last + '-' + md, elems: [{ name: night ? 'mint' : 'maxt', interval: [1, 0, 0], duration: 1 }], meta: 'name' });
+      const rows = r.data.map((x) => ({ label: x[0].slice(0, 4), v: parseFloat(x[1]) })).filter((x) => isFinite(x.v));
+      if (rows.length > 25) { t.rows = rows; t.station = r.meta.name; }
+    } catch (e) {}
+    return t;
+  }
+
   // ---- helpers ----
   const us = () => place.iso === 'US';
   const deg = (c, sign) => { const v = us() ? c * 1.8 : c; return (sign && v > 0 ? '+' : '') + v.toFixed(1) + (us() ? '°F' : '°C'); };
@@ -127,7 +151,6 @@ HE.home = (() => {
     const seen = {};
     return info.risk.list.filter((x) => x.level > 2 && TPL[x.code] && !seen[TPL[x.code]] && (seen[TPL[x.code]] = 1)).slice(0, 4).map((x) => Object.assign({ level: WORD[x.level] }, HE.storm.templates[TPL[x.code]]));
   }
-  const topHazard = () => { const l = info.risk && info.risk.list; return l && l.length ? l.filter((x) => x.level >= 3).find((x) => HAZ[x.code][2].some((t) => cares.includes(t))) || l[0] : null; };
   const guessed = (id) => (info.g = info.g || {})[id];
   const verdict = (ok, text) => `<p class="ans" role="status"><b>${ok ? 'You got it.' : 'Not quite.'}</b> ${text}</p>`;
   const events = () => ((HE.events[cityId()] || []).filter((e) => e[0] >= key(new Date())));
@@ -135,32 +158,27 @@ HE.home = (() => {
   const clock = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? ' AM' : ' PM'); };
   const evRow = (e) => `<li><a href="${esc(e[6])}" target="_blank" rel="noopener"><b>${evDate(e[0])}</b><span>${esc(e[3])}<small>${esc(e[4])}, ${esc(e[5])}${e[1] ? '<br>' + clock(e[1]) + (e[2] ? ' to ' + clock(e[2]) : '') : ''}</small></span></a></li>`;
 
-  // ---- lists the rotating cards draw from ----
-  const HABITS = [['Food scraps go in the trash', 'Freeze scraps for compost day', 'food'], ['Forget the leftovers', 'One leftovers night a week', 'food'], ['A coffee pod or two, daily', 'French press or a refillable pod', 'food'], ['Meat at most meals', 'Plants first, a few days a week', 'food'], ['Shop hungry, without a list', 'Plan a few meals first', 'food'], ['Drive most short trips', 'Walk, bike or take the train', 'health'], ['Idle the engine while waiting', 'Engine off after ten seconds', 'health'], ['Order online on impulse', 'Keep a 48-hour want list', 'home'], ['Replace things that break', 'Try a repair first', 'home'], ['Bottled water at home', 'A filter jug & the tap', 'water'], ['Paper towels', 'A cloth that washes', 'home'], ['Single-use cups & bags', 'Carry a cup & a tote', 'kids']];
   const ACTIONS = [['Skip the car two days a week', 440, 'mostly CO₂ from burned gasoline', 'scaled down from 2.4 tonnes a year for living car-free'], ['Go meat-free two days a week', 180, 'mostly methane from cattle', 'scaled down from 0.8 tonnes a year for a plant-based diet'], ['Skip one transatlantic round trip', 1600, 'mostly CO₂ from jet fuel', '1.6 tonnes for each round trip']];
-  const NYC4 = { bins: ['Compost', 'Metal, glass & plastic', 'Paper', 'Trash'], items: [['Banana peel', 0, 'Food scraps feed the soil.'], ['Coffee grounds', 0, 'Worms love caffeine too.'], ['Milk carton', 1, 'Cartons ride with metal, glass & plastic in NYC.'], ['Greasy pizza box', 0, 'Food-soiled paper goes to compost.'], ['Junk mail', 2, 'Clean paper gets its own stream in NYC.'], ['Broken mug', 3, 'Ceramic isn’t glass. Wrap it, trash it.'], ['Soda can', 1, 'Aluminum is endlessly recyclable.'], ['Chip bag', 3, 'Mixed materials. Sadly, trash.'], ['Dirty napkin', 0, 'Soiled paper feeds the pile, not the paper bale.'], ['Cardboard box', 2, 'Flatten it. Space is half the battle.'], ['Glass jar', 1, 'Glass recycles forever.'], ['Apple core', 0, 'The classic.']] };
-  const LOCAL = {
-    nyc: ['reef', 'One oyster cleans 50 gallons a day', 'Tap the harbor to drop oysters in. An adult oyster can filter up to 50 gallons of water a day, just by eating.', 'New Yorkers are putting a billion of them back in the harbor by 2035. Small bodies, big numbers. That’s us too.', 'https://www.billionoysterproject.org/volunteering', 'Billion Oyster Project'],
-    la: ['kelp', 'Give kelp a chance & it races for the light', 'Drag to let it grow. Giant kelp can grow two feet in a day.', 'Divers cleared the urchins that were eating it, & over 80 acres of Santa Monica Bay came back. Clear what’s in the way & life does the rest.', 'https://www.santamonicabay.org/explore/in-the-ocean/kelp-forest-restoration/', 'The Bay Foundation'],
-    sf: ['marsh', 'Open the wall & the marsh comes back', 'Drag to let the tide in. South Bay crews have opened over 3,300 acres of old salt ponds to the bay.', 'Nobody plants most of it. The tide brings mud & seeds, the birds return, & the marsh softens storms for everyone behind it.', 'https://abag.ca.gov/news/south-bay-levee-breach-creates-300-acres-wetlands', 'Association of Bay Area Governments'],
-  };
-  const sortSet = () => (cityId() === 'nyc' ? NYC4 : { bins: packFor(place).bins, items: HE.binItems });
+  const shuffle = (list, seed) => { const a = list.slice(); let s = seed % 233280; for (let i = a.length - 1; i > 0; i--) { s = (s * 9301 + 49297) % 233280; const j = Math.floor(s / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const own = () => { const p = packFor(place); return p && p.id !== 'nyc' && p.bins ? p : null; };
+  // the same street for everyone in a city on the same day, until someone deals a new one
+  function street() {
+    if (info.street) return info.street;
+    const p = own(), all = p ? HE.binItems : HE.portal.items.filter((x) => !info.room || x[3].includes(info.room));
+    return (info.street = { bins: p ? p.bins : HE.portal.bins, looks: p ? [0, 1, 3] : [0, 1, 2, 3], items: shuffle(all, dayNo() * 17 + (info.deal || 0) * 101).slice(0, 8), done: {}, first: 0 });
+  }
+  const forMe = (x) => !cares.length || cares.some((c) => AREAS[c].includes(x[1]) || (c === 'water' && WATERY.includes(x[0])));
+  const heroHabits = () => shuffle(HE.portal.habits.filter((x) => (info.area ? info.area === 'all' || x[1] === info.area : forMe(x)) && !(info.noCar && x[4])), dayNo() * 13 + (info.hero || 0) * 97).slice(0, 4);
+  const FACE = ['#5d5148', '#5f5a48', '#626448', '#667047', '#6b7f49'];
+  function hero(on, of) {
+    const r = on / of, y = 18 - 6 * r, k = FACE[Math.round(r * 4)];
+    return `<svg class="hero" viewBox="0 0 80 92" role="img" aria-label="${r ? 'Habit Hero is cheering up' : 'Habit Hero is a little sad'}"><path d="M40 10Q43 2 50 4" stroke="${k}" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M40 10C26 10 19 27 19 49C19 70 28 84 40 84C52 84 61 70 61 49C61 27 54 10 40 10Z" fill="${k}"/><path d="M28 43q3.5 4.5 8 0M44 43q3.5 4.5 8 0" stroke="#f7eedd" stroke-width="2" stroke-linecap="round" fill="none"/>${r ? '' : '<ellipse cx="31" cy="52" rx="2.2" ry="3.8" fill="#f7eedd"/>'}<path transform="translate(40 60)" d="M-12 ${y} Q0 ${10 + 14 * r} 12 ${y}" stroke="#f7eedd" stroke-width="2" stroke-linecap="round" fill="none"/></svg>`;
+  }
+  const chips = (act, list, on, all) => `<div class="tabs">${(all ? [['', all]] : []).concat(list).map(([v, t]) => `<button type="button" data-act="${act}" data-v="${esc(v)}" aria-pressed="${(on || '') === v}">${esc(t)}</button>`).join('')}</div>`;
+  const story = (s) => `<li><a href="${esc(s[4])}" target="_blank" rel="noopener"><small>${esc(s[1])}</small><b>${esc(s[2])}</b><small>${esc(s[3])}, ${new Date(s[0] + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small></a></li>`;
 
   // ---- the cards ----
   const body = {
-    now() {
-      const a = info.now;
-      if (a === undefined) return wait; if (a === null) return failed('Weather alerts');
-      if (!a.length) return `<h3>No weather alerts in ${esc(place.name)}</h3><p>A quiet day is the best day to get ready.</p>${src('https://www.weather.gov', 'National Weather Service, live')}`;
-      const x = a[0], f = fam(x.event), t = (x.instruction || x.headline || '').replace(/\s+/g, ' ');
-      return `${/flood|surf|wind|storm|heat|fire|rain|coastal/i.test(x.event) ? art.scene(/wind/i.test(x.event) ? 'storm' : f[0]) : ''}<h3>${esc(x.event)}</h3><p><b>${x.ends || x.expires ? 'Until ' + esc(when(x.ends || x.expires)) : ''}</b></p><p>${esc(t.slice(0, 230))}${t.length > 230 ? '…' : ''}</p>${a.length > 1 ? `<p class="note">Also active: ${a.slice(1, 4).map((y) => esc(y.event)).join(', ')}</p>` : ''}${src('https://www.weather.gov', 'National Weather Service, live, for the city center')}`;
-    },
-    gYear() {
-      const h = info.heat; if (h === undefined) return wait; if (h === null) return failed('The temperature record');
-      const top = h.data.reduce((m, x) => (x.c > m.c ? x : m)), n = h.data.length, g = guessed('gYear');
-      const opts = [top.label, h.data[Math.floor(n * .35)].label, h.data[Math.floor(n * .7)].label].filter((x, i, a) => a.indexOf(x) === i).sort();
-      return `<h3>Which year was ${esc(place.name)}’s hottest?</h3>${g ? bars(h.data, [top.label]) + verdict(g === top.label, `${top.label} averaged ${abs(top.c)} across every day & night of the year.`) : `<p>One of these beats every other year on record since ${h.data[0].label}.</p><div class="opts">${opts.map((o) => btn('guess', 'gYear|' + o, o)).join('')}</div>`}${src('', h.src)}`;
-    },
     gRisk() {
       const r = info.risk; if (r === undefined) return wait; if (r === null) return failed('Risk ratings');
       const l = r.list.slice(0, 5), hi = l[0], low = r.list.filter((x) => x.level < hi.level), g = guessed('gRisk');
@@ -180,110 +198,130 @@ HE.home = (() => {
       if (g == null) return `<h3>How much of the methane leaking from US landfills comes from wasted food?</h3><output class="big" id="v-gMethane">25%</output><input type="range" min="0" max="100" value="25" data-range="gMethane" data-unit="%" aria-label="Your guess">${btn('slideGuess', 'gMethane', 'That’s my guess', 'solid')}`;
       return `<p class="big">58%</p>${verdict(Math.abs(g - 58) <= 8, `You said ${g}%.`)}<p>Food is only about a quarter of what we bury. But without oxygen it rots fast & gives off methane, a potent greenhouse gas. That’s why your food scraps matter so much.</p>${src(url, 'US Environmental Protection Agency')}`;
     },
+    today() {
+      const t = info.today; if (t === undefined) return wait; if (t === null) return failed('Today’s forecast');
+      const a = info.now && info.now[0], head = `${a ? `<a class="alert" href="https://www.weather.gov/" target="_blank" rel="noopener"><b>${esc(a.event)}</b> ${a.ends || a.expires ? 'until ' + esc(when(a.ends || a.expires)) : 'in effect now'}</a>` : ''}<div class="now"><p class="big">${Math.round(t.temp)}°</p><p><b>${t.night ? 'Tonight’s low' : 'Today’s high'} in ${esc(place.name)}</b><br>${esc(t.text.length > 100 ? t.text.slice(0, t.text.lastIndexOf('. ', 100) + 1) || t.text.slice(0, 97) + '…' : t.text)}</p></div>`;
+      if (!t.rows) return `${head}<p class="note">${us() ? 'The records for this date did not load.' : 'We can compare today with past years in US cities for now. The Heat Meter has this city’s longer record.'}</p>${src(t.url, t.src)}`;
+      const n = t.rows.filter((x) => +x.label >= 1991 && +x.label <= 2020), avg = n.reduce((s, x) => s + x.v, 0) / n.length, gap = Math.round(t.temp - avg), hi = t.rows.reduce((m, x) => (x.v >= m.v ? x : m)), lo = t.rows.reduce((m, x) => (x.v <= m.v ? x : m)), below = t.rows.filter((x) => x.v < t.temp).length;
+      t.all = t.rows.concat({ label: 'Today', v: t.temp }); t.avg = avg; const i = info.ty == null ? t.all.length - 1 : info.ty, v = t.all.map((x) => x.v), mn = Math.min(...v), mx = Math.max(...v), y = (x) => 6 + 88 * (x - mn) / (mx - mn || 1);
+      return `${head}<h3>${gap === 0 ? 'Right at the average' : Math.abs(gap) + '° ' + (gap > 0 ? 'warmer' : 'colder') + ' than average'} for ${esc(t.date)}</h3>
+        <div class="dots" id="ty">${t.all.map((x, k) => `<i style="left:${(k / (t.all.length - 1) * 100).toFixed(2)}%;bottom:${y(x.v).toFixed(1)}%;background:${art.heat((x.v - mn) / (mx - mn || 1))}"${k === i ? ' class="on"' : ''}></i>`).join('')}<hr style="bottom:${y(avg).toFixed(1)}%"><span style="bottom:${y(avg).toFixed(1)}%">average ${Math.round(avg)}°</span></div>
+        <input type="range" min="0" max="${t.all.length - 1}" value="${i}" data-range="today" aria-label="Pick a year"><div class="ends"><span>${t.all[0].label}</span><span id="ty-read">${tyRead(i)}</span><span>Today</span></div>
+        <p>Warmer than ${below} of the past ${t.rows.length} years. The ${t.night ? 'mildest night' : 'hottest'} was ${hi.v}° in ${hi.label}, the coldest ${lo.v}° in ${lo.label}.</p>
+        <p class="src">Sources: <a href="${t.url}" target="_blank" rel="noopener">${t.src}</a>, and <a href="https://www.rcc-acis.org/" target="_blank" rel="noopener">NOAA station records</a> for ${esc(t.station)}. Average is 1991 to 2020.</p>`;
+    },
     heat() {
       const h = info.heat; if (h === undefined) return wait; if (h === null) return failed('The temperature record');
-      const d = h.data, n = d.length, i = info.yr == null ? n - 1 : info.yr, b = base();
-      return `<h3>How hot has ${esc(place.name)} gotten?</h3><div class="plot">${bars(d, [d[i].label].concat(info.pin != null ? [d[info.pin].label] : []))}</div><input type="range" min="0" max="${n - 1}" value="${i}" data-range="heat" aria-label="Year"><div id="heat-read">${heatRead(i)}</div><p class="note">Each bar is one year’s mean air temperature, day & night. The anomaly is the gap from the ${b.a} to ${b.b} mean.</p>${src('', h.src)}`;
+      const d = h.data, n = d.length, i = info.yr == null ? n - 1 : info.yr, w = warming(d);
+      return `<div><p class="big">${deg(w.by, 1)}</p><p class="under">How much ${w.by >= 0 ? 'hotter' : 'cooler'} ${esc(place.name)} is now, ${w.c} to ${w.d}, than in ${w.a} to ${w.b}.</p></div><div class="plot">${bars(d, [d[i].label].concat(info.pin != null ? [d[info.pin].label] : []))}</div><input type="range" min="0" max="${n - 1}" value="${i}" data-range="heat" aria-label="Year"><div id="heat-read">${heatRead(i)}</div>${src('', h.src)}`;
     },
     hazards() {
       const l = hazardList(); if (l === undefined) return wait; if (!l || !l.length) return failed('Hazards');
-      const i = Math.min(info.hz || 0, l.length - 1), x = l[i], f = fam(x.h);
-      return `${art.scene(f[0])}<div class="tabs" role="group" aria-label="Hazards">${l.map((y, k) => `<button type="button" data-act="hz" data-v="${k}" aria-pressed="${k === i}">${esc(y.h)}</button>`).join('')}</div><p class="note">${esc(x.level)} risk. In the science: ${f[2]}.</p><dl><dt>What’s changing</dt><dd>${esc(x.science)}</dd><dt>What it causes</dt><dd>${esc(x.causes)}</dd>${x.recent ? `<dt>On the record</dt><dd>${esc(x.recent)}</dd>` : ''}</dl>${x.recent ? '<p class="note">Recent events are still being fact-checked.</p>' : ''}`;
-    },
-    rain() {
-      return `<h3>Turn up the heat & watch the sky fill</h3>${canvas('rain', 'A cloud that rains harder as the air warms')}<output class="big" id="v-rain">+7%</output><input type="range" min="0" max="4" step="0.5" value="1" data-range="rain" aria-label="Degrees of warming"><p>For every 1°C (1.8°F) of warming, air can hold about 7% more water vapor. When it rains, that extra water falls too. It’s why the heaviest downpours are getting heavier.</p>${src('https://www.climate.gov/media/16553', 'NOAA Climate.gov')}`;
+      const want = cares.includes('health') || cares.includes('kids') ? /heat/i : /flood|rain|coast|sea/i, pick = l.findIndex((x) => want.test(x.h));
+      const i = info.hz == null ? Math.max(0, cares.length ? pick : 0) : Math.min(info.hz, l.length - 1), x = l[i], f = fam(x.h);
+      return `<h3>What’s changing in ${esc(place.name)}’s weather</h3><div class="tabs" role="group" aria-label="Hazards">${l.map((y, k) => `<button type="button" data-act="hz" data-v="${k}" aria-pressed="${k === i}">${esc(y.h)}</button>`).join('')}</div><dl><dt>In the science</dt><dd>${f[2][0].toUpperCase() + f[2].slice(1)}</dd><dt>What’s changing</dt><dd>${esc(x.science)}</dd><dt>What it causes</dt><dd>${esc(x.causes)}</dd></dl>`;
     },
     rivers() {
       const w = atlasFor(place), k = info.river || 0, R = [['Compost', w[3], w[8]], ['Recycling', w[2], w[6]], ['Landfill', w[4], w[5]]];
-      return `<h3>Three rivers run under every street in ${esc(place.name)}</h3><div class="rivers">${R.map((r, i) => `<button type="button" data-act="river" data-v="${i}" aria-pressed="${i === k}" class="r${i}"><svg viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true"><path d="M0 27C40 4 70 50 120 27S200 6 300 27"/><path class="flow" d="M0 27C40 4 70 50 120 27S200 6 300 27"/></svg><span>${r[0]}</span></button>`).join('')}</div><p>${esc(String(R[k][2]).replace(/;/g, '.').replace(/\. ([a-z])/g, (m, c) => '. ' + c.toUpperCase()))}.</p><p class="note">${k === 2 ? 'Kept out of landfill' : R[k][0]}: ${R[k][1]} out of 5. Scored by Sanaya from the city’s collection model & published recovery rates. Directional, not official.</p>${src('', w[7])}`;
+      return `<h3>Three rivers run under every street in ${esc(place.name)}</h3><div class="rivers">${R.map((r, i) => `<button type="button" data-act="river" data-v="${i}" aria-pressed="${i === k}" class="r${i}"><svg viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true"><path d="M0 27C40 4 70 50 120 27S200 6 300 27"/><path class="flow" d="M0 27C40 4 70 50 120 27S200 6 300 27"/></svg><span>${r[0]}</span></button>`).join('')}</div><p>${esc(String(R[k][2]).replace(/ — /g, ', ').replace(/;/g, '.').replace(/\. ([a-z])/g, (m, c) => '. ' + c.toUpperCase()))}.</p>${src('', w[7])}`;
     },
     sorter() {
-      const s = sortSet(), q = info.q || 0, it = s.items[q], a = info.bin;
-      if (!it) return `<p class="big">${info.score || 0} of ${s.items.length}</p><h3>${(info.score || 0) > s.items.length * .75 ? 'You know your bins' : 'Now you know a few more'}</h3>${btn('sortAgain', '', 'Deal a new street')}`;
-      return `<h3>Practice before you’re standing at the bins</h3><p class="item">${it[0]}</p><div class="bins n${s.bins.length}">${s.bins.map((b, i) => `<button type="button" data-act="bin" data-v="${i}" class="b${s.bins.length === 4 ? i : [0, 1, 3][i]}${a != null ? (i === it[1] ? ' yes' : i === a ? ' no' : '') : ''}"${a != null ? ' disabled' : ''}><i aria-hidden="true"></i>${b}</button>`).join('')}</div>${a != null ? verdict(a === it[1], (a === it[1] ? '' : 'It goes in ' + s.bins[it[1]].toLowerCase() + '. ') + it[2]) + btn('nextItem', '', 'Next item', 'solid') : '<p>Tap the bin it belongs in.</p>'}<p class="note">${q + 1} of ${s.items.length}, ${esc(packFor(place).short)} rules</p>`;
+      const s = street(), left = s.items.filter((x) => !s.done[x[0]]), p = packFor(place), msg = info.say || 'Tap an item, then tap the bin it belongs in.';
+      const rule = p ? `<a href="${esc((p.waste || layer('waste')).url)}" target="_blank" rel="noopener">${esc(p.short)}’s rules</a>` : 'New York’s rules. Yours may differ.';
+      return `<h3>What goes where?</h3>${own() ? '' : chips('room', Object.entries(HE.portal.rooms), info.room, 'Everywhere')}
+        <div class="street">${left.length ? left.map((x) => `<button type="button" data-act="item" data-v="${esc(x[0])}" aria-pressed="${info.item === x[0]}">${esc(x[0])}</button>`).join('') : `<p class="big">${s.first} of ${s.items.length}</p><p>right on the first try.</p>`}</div>
+        <div class="bins n${s.bins.length}">${s.bins.map((b, i) => `<button type="button" data-act="bin" data-v="${i}" class="b${s.looks[i]}"><i aria-hidden="true"></i>${b}</button>`).join('')}</div>
+        <p class="say" role="status">${msg}</p><div class="row split">${btn('deal', '', 'Deal a new street')}<span class="note">${rule}</span></div>`;
     },
     impact() {
       const k = info.act || 0, a = ACTIONS[k];
-      return `<h3>See what five years adds up to</h3><div class="tabs">${ACTIONS.map((x, i) => `<button type="button" data-act="impact" data-v="${i}" aria-pressed="${i === k}">${x[0]}</button>`).join('')}</div>${canvas('impact', 'A sunflower of dots that grows as more people join in')}<div id="imp-read">${impRead(info.ppl || 0)}</div><input type="range" min="0" max="6" step="0.25" value="${info.ppl || 0}" data-range="impact" aria-label="How many people join in"><p class="note">${a[2]}. Sanaya’s estimate, ${a[3]}.</p>${src('https://iopscience.iop.org/article/10.1088/1748-9326/aa7541', 'Wynes & Nicholas, 2017')}`;
+      return `<h3>See what five years adds up to</h3><div class="tabs">${ACTIONS.map((x, i) => `<button type="button" data-act="impact" data-v="${i}" aria-pressed="${i === k}">${x[0]}</button>`).join('')}</div><div id="imp-read">${impRead(info.ppl || 0)}</div><input type="range" min="0" max="6" step="0.25" value="${info.ppl || 0}" data-range="impact" aria-label="How many people join in"><p class="note">${a[2]}. Our estimate, ${a[3]}.</p>${src('https://iopscience.iop.org/article/10.1088/1748-9326/aa7541', 'Wynes & Nicholas, 2017')}`;
     },
-    good() { const w = layer('good'); return `<h3>${esc(w.title)}</h3><p>${esc(w.body)}</p>${src(w.url, w.src)}`; },
     spiral() { return `${canvas('spiral', 'A sunflower spiral growing seed by seed', 1)}<h3>Growth moves in spirals</h3><input type="range" min="1" max="100" value="60" data-range="spiral" aria-label="Seeds"><p>Drag to grow it. A sunflower turns a little for each new seed & uses the space that’s left. Volunteers counted the spirals on 657 sunflowers, & about three in four counts landed on a Fibonacci number.</p><p class="hope">You don’t need the whole pattern. Just the next seed.</p>${src('https://pmc.ncbi.nlm.nih.gov/articles/PMC4892450/', 'Royal Society Open Science, 2016')}`; },
-    flock() { return `${canvas('flock', 'A flock of starlings turning together', 1)}<h3>No starling leads the flock</h3><p>Tap the sky to startle them. Each bird keeps track of only its six or seven nearest neighbors, & thousands still turn as one.</p><p class="hope">You don’t have to move everyone. Start with the seven people closest to you.</p>${src('https://pmc.ncbi.nlm.nih.gov/articles/PMC2234121/', 'PNAS, 2008')}`; },
-    pond() { return `${canvas('pond', 'A pond with ripples spreading', 1)}<h3>Our actions have ripple effects</h3><p>Tap to skip a stone. The water itself hardly travels. It passes the energy along, & the ring keeps widening.</p><p class="hope">Tell one person what you learned today. That’s the stone.</p>`; },
-    local() { const l = LOCAL[cityId()]; return `${canvas(l[0], l[1], 1)}<h3>${l[1]}</h3>${l[0] === 'reef' ? '<p class="note" id="reef-read">0 gallons a day</p>' : `<input type="range" min="0" max="100" value="15" data-range="${l[0]}" aria-label="Grow">`}<p>${l[2]}</p><p class="hope">${l[3]}</p>${src(l[4], l[5])}`; },
-    waste() { const w = layer('waste'); return `<h3>${esc(w.title)}</h3><p>${esc(w.body)}</p>${src(w.url, w.src)}`; },
-    alerts() { const w = layer('alerts'); return `<h3>${esc(w.title)}</h3><p>${esc(w.body)}</p>${src(w.url, w.src)}`; },
-    habits() { const h = habitSet(); return `<h3>Tap a habit to swap it</h3><div class="habits">${h.map((x) => { const on = !!mine.swaps[x[0]]; return `<button type="button" data-act="habit" data-v="${esc(x[0])}" aria-pressed="${on}"><s>${esc(x[0])}</s>${on ? `<b>${esc(x[1])}</b>` : ''}</button>`; }).join('')}</div><p class="note">Tap again to swap back. Growth is not linear.</p>`; },
-    ready() {
-      if (info.risk === undefined) return wait; const x = topHazard(); if (!x) return failed('Your main risk');
-      const h = HAZ[x.code]; return `<p class="note">${h[0]}: ${WORD[x.level].toLowerCase()} risk here</p><h3>${h[3]}</h3><p>${h[4]}</p>${src(h[5], 'Ready.gov')}`;
+    fact(id) {
+      const f = HE.facts.find((x) => x.id === id);
+      return `<p class="big fit">${esc(f.big)}</p><h3>${esc(f.title)}</h3><p>${esc(f.body)}</p>${f.more ? `<p>${esc(f.more)}</p>` : ''}${src(f.url, f.src)}`;
     },
-    speak() { if (info.risk === undefined) return wait; const w = layer('influence'); return `<h3>Ask your city one good question</h3><blockquote>${esc(message())}</blockquote><div class="row">${btn('copyMsg', '', 'Copy it', 'solid')}<a class="btn" href="${w.url}" target="_blank" rel="noopener">Find who to send it to</a></div>`; },
+    habits() {
+      const l = heroHabits(), on = l.filter((x) => mine.swaps[x[0]]).length;
+      return `<div class="meet">${hero(on, l.length)}<h3>Tap a habit to swap it</h3></div>${chips('area', (cares.length ? ['all'] : []).concat([...new Set(HE.portal.habits.map((x) => x[1]))]).map((a) => [a, (a[0].toUpperCase() + a.slice(1)).replace(' i ', ' I ')]), info.area, cares.length ? 'For you' : '')}
+        <div class="habits">${l.map((x) => { const y = !!mine.swaps[x[0]]; return `<button type="button" data-act="habit" data-v="${x[0]}" aria-pressed="${y}"><small>${y ? 'New habit' : 'Old habit'}</small>${esc(y ? x[3] : x[2])}</button>`; }).join('')}</div><div class="row">${btn('newHabits', '', 'New habits')}<button type="button" class="btn" data-act="noCar" data-v="" aria-pressed="${!!info.noCar}">I don’t drive</button></div>`;
+    },
+    shop() {
+      const r = info.shop || 'kitchen', rooms = [...new Set(HE.portal.shop.map((x) => x[0]))];
+      return `<h3>Pick a room, then swap one thing</h3>${chips('shop', rooms.map((a) => [a, a[0].toUpperCase() + a.slice(1)]), r)}<div class="habits">${shuffle(HE.portal.shop.filter((x) => x[0] === r), dayNo()).slice(0, 4).map((x) => { const y = !!mine.swaps[x[1]]; return `<button type="button" data-act="swap" data-v="${esc(x[1])}" aria-pressed="${y}"><small>${y ? 'Instead of ' + esc(x[1].toLowerCase()) : 'Swap this'}</small>${esc(y ? x[2] : x[1])}${y ? `<span>${esc(x[3])}</span>` : ''}</button>`; }).join('')}</div>`;
+    },
+    journal() {
+      const J = HE.journal, hit = (s) => (BEAT[s[1]] || []).some((t) => cares.includes(t)), l = (J.local[cityId()] || []).slice().sort((a, b) => hit(b) - hit(a)), good = J.hopeful.map((_, i) => J.hopeful[(i + dayNo()) % J.hopeful.length]).slice(0, 4 - l.length);
+      return `<div class="mast"><h3>The Green St. Journal</h3><p>A hopeful dispatch${l.length ? ' for ' + esc(packFor(place).short) : ''}</p></div><ul class="news">${l.concat(good).map(story).join('')}</ul>`;
+    },
     join() { const e = events(); return `<h3>Show up near you</h3><ul class="ev">${e.slice(0, 3).map(evRow).join('')}</ul>${btn('view', 'join', 'See all events & groups', 'solid')}`; },
   };
-  const message = () => { const x = topHazard(); return `Hello, I live in ${place.name}. What is the city doing this year to protect my neighborhood from ${x ? HAZ[x.code][1] : 'extreme weather'}, and how can residents help?`; };
-  const habitSet = () => { const s = HABITS.slice().sort((a, b) => cares.includes(b[2]) - cares.includes(a[2])), k = dayNo() % 3; return [0, 1, 2, 3].map((i) => s[(k * 4 + i) % s.length]); };
   const people = (v) => Math.round(Math.pow(10, v));
   function impRead(v) { const n = people(v), t = n * ACTIONS[info.act || 0][1] * 5 / 1000; return `<p class="big">${t < 10 ? t.toFixed(1) : Math.round(t).toLocaleString('en-US')}</p><p>tonnes of CO₂-equivalent avoided if <b>${n.toLocaleString('en-US')}</b> ${n === 1 ? 'person does' : 'people do'} it for five years.</p>`; }
+  const tyRead = (i) => { const x = info.today.all[i]; return x.label === 'Today' ? '' : `<b>${x.label}: ${x.v}°</b>`; };
   function heatRead(i) {
     const d = info.heat.data, b = base(), x = d[i], p = info.pin != null ? d[info.pin] : null;
     return `<p class="yr"><b>${x.label}</b><b>${abs(x.c)}</b><span>${deg(x.c - b.c, 1)} anomaly</span></p>${p ? `<p>${x.label} was <b>${deg(Math.abs(x.c - p.c))} ${x.c >= p.c ? 'warmer' : 'cooler'}</b> than ${p.label}. ${btn('pin', '', 'Clear', 'tiny')}</p>` : btn('pin', i, 'Compare with another year', 'tiny')}`;
   }
 
   // ---- the last word: every card ends on one, and each day has its own ----
-  const LAST = { now: 'Check the sky, then check on a neighbor.', gYear: 'The numbers are warm. So are we.', gRisk: 'Know it, then get ready for it.', gPast: 'Every one of these had helpers.', gMethane: 'Food is not trash.', heat: 'Hot takes welcome. Hot years, less so.', hazards: 'Weather happens. Being ready is a choice.', rain: 'Clouds have baggage too.', rivers: 'There is no “away” in throw away.', sorter: 'Sort it like you mean it.', impact: 'Small is only small when you’re alone.', good: 'See? It works.', waste: 'Food is not trash. It’s future dirt.', habits: 'Swap one. That’s plenty for today.', ready: 'Future you says thank you.', alerts: 'Two minutes now, one less scramble later.', speak: 'Your city works for you. Say hi.', join: 'Bring gloves & a friend.' };
+  const LAST = { today: 'Hot takes welcome. Hot years, less so.', sorter: 'Food is not trash.', habits: 'Growth is not linear.', journal: 'Read one, tell one.', gMethane: 'Food is not trash.', gRisk: 'Know it, then get ready for it.', gPast: 'Every one of these had helpers.', hazards: 'We always have the choice to change.', rivers: 'There is no “away” in throw away.', shop: 'Swap one. That’s plenty.', impact: 'Our actions have ripple effects.', join: 'Bring gloves & a friend.', cost: 'Eat the leftovers.', nyccompost: 'Rot is just a comeback story.', leaks: 'Don’t be a drip.', inch: 'Know your zone.' };
   const DAYLINES = ['Food is not trash.', 'Be the banana peel you wish to see.', 'Growth is not linear. Neither is a carrot.', 'Compost happens. So can we.', 'Plant now, brag later.', 'Rot is just a comeback story.', 'You’re kind of a big dill.', 'Reduce, reuse, repeat tomorrow.', 'Good things take thyme.', 'Lettuce do this again tomorrow.', 'Small seed, big plans.', 'The tote bag believes in you.', 'Worms are rooting for you.', 'Leaf it better than you found it.'];
-  const answered = (id) => CARDS[id][0] !== 'guess' || (info.g && info.g[id] != null);
+  const answered = (id) => !/^g[A-Z]/.test(id) || (info.g && info.g[id] != null);
 
   // ---- building the day ----
+  const isFact = (id) => !CARDS[id];
   const has = (id) => {
-    const p = !!packFor(place);
-    if (id === 'now' || id === 'ready') return us();
-    if (id === 'gRisk' || id === 'gPast') return us();
+    if (isFact(id)) { const f = HE.facts.find((x) => x.id === id); return !f.city || f.city === cityId(); }
     if (id === 'hazards') return us() || !!stormFor(place);
+    if (id === 'gRisk' || id === 'gPast') return us();
     if (id === 'rivers') return !!atlasFor(place);
-    if (id === 'sorter') return p && !!packFor(place).bins; if (id === 'local') return !!LOCAL[cityId()]; if (id === 'join') return events().length > 0;
-    if (id === 'speak') return !!layer('influence');
-    if (['waste', 'alerts', 'good'].includes(id)) return !!layer(id);
+    if (id === 'join') return events().length > 0;
     return true;
   };
+  // Everything about one topic, this city's own facts first, turning a little each day so the pair at the top changes.
+  function topic(t) {
+    const spin = (l) => { const k = l.length ? dayNo() % l.length : 0; return l.slice(k).concat(l.slice(0, k)); };
+    const f = HE.facts.filter((x) => x.topic === t && has(x.id)), local = f.filter((x) => x.city), facts = spin(f.filter((x) => !x.city)), tools = spin(TOOLS[t].filter(has)), out = [];
+    const first = local.map((x) => x.id).concat(facts.map((x) => x.id));
+    if (local.length && dayNo() % 2 && first.length > 1) first.push(first.shift());
+    for (let i = 0; i < Math.max(first.length, tools.length); i++) { if (first[i]) out.push(first[i]); if (tools[i]) out.push(tools[i]); }
+    return out;
+  }
+  function curate() {
+    const from = cares.length ? cares : ['food', 'health'], lists = from.map(topic), mix = [];
+    for (let i = 0; i < 12; i++) lists.forEach((l, k) => { if (l[i] && !mix.some((m) => m.id === l[i])) mix.push({ id: l[i], why: from[k] }); });
+    info.why = {}; if (cares.length) mix.forEach((m) => { info.why[m.id] = CARES[m.why]; });
+    const picks = mix.map((m) => m.id);
+    today = ['today', 'sorter', picks[0], 'habits', picks[1], 'journal'].filter(Boolean);
+    rest = picks.slice(2).concat(['heat', 'hazards', 'rivers', 'shop', 'impact', 'join', 'spiral'].filter((id) => has(id) && !picks.includes(id)));
+  }
   function build() {
     stopArt();
-    const n = dayNo();
-    today = DAILY.map((pool) => { const p = pool.filter(has); return p.length ? p[n % p.length] : null; }).filter(Boolean);
-    const rank = (id) => CARDS[id][2].filter((t) => cares.includes(t)).length;
-    rest = Object.keys(CARDS).filter((id) => has(id) && !today.includes(id)).sort((a, b) => rank(b) - rank(a));
-    const card = (id, lab) => `<article class="hc ${CARDS[id][0]}" id="hc-${id}" data-id="${id}" aria-label="${CARDS[id][1]}"><header><span>${CARDS[id][1]}</span><span>${lab}</span></header><div class="hb"></div><footer></footer></article>`;
-    $('deck').innerHTML = today.map((id, i) => card(id, (i + 1) + ' of ' + today.length)).join('')
+    curate();
+    const card = (id) => `<article class="hc ${id[0] === 'g' && id.length > 5 || id === 'gRisk' || id === 'gPast' ? 'guess' : 'c-' + id}" id="hc-${id}" data-id="${id}" aria-label="${CARDS[id] || 'Fact'}"><header><span>${CARDS[id] || 'Did you know'}</span>${info.why[id] ? `<span class="why">You picked: ${esc(info.why[id])}</span>` : ''}</header><div class="hb"></div></article>`;
+    $('deck').innerHTML = today.map(card).join('')
       + `<article class="hc finish" data-id="finish" aria-label="Today is done"><header><span>That’s today</span></header><div class="hb" id="finish"></div></article>`
       + `<article class="hc sign" data-id="sign" aria-label="Sign up"><header><span>Join</span></header><div class="hb" id="sign"></div></article>`
-      + rest.map((id) => card(id, 'More')).join('')
-      + `<article class="hc plus" data-id="plus" aria-label="Hour Eleven Plus"><header><span>Coming soon</span></header><div class="hb"><h3>Hour Eleven Plus</h3><p>Your daily five stay free. Plus adds:</p><ul class="log"><li>A weekly brief on your city</li><li>Alerts for every city you care about</li><li>Your year of actions, added up</li><li>Every past day to play again</li></ul><p>Pay what feels fair, once a year. Every price gets the same features.</p><div class="opts">${[15, 20, 25].map((x) => btn('plus', x, '$' + x)).join('')}</div><p id="plus-say" role="status"></p></div></article>`;
+      + rest.map(card).join('')
+      + `<article class="hc plus" data-id="plus" aria-label="Hour Eleven Plus"><header><span>Coming soon</span></header><div class="hb"><h3>Hour Eleven Plus</h3><p>Your daily cards stay free. Plus adds:</p><ul class="log"><li>A weekly brief on your city</li><li>Alerts for every city you care about</li><li>Your year of actions, added up</li><li>Every past day to play again</li></ul><p>Pay what feels fair, once a year. Every price gets the same features.</p><div class="opts">${[15, 20, 25].map((x) => btn('plus', x, '$' + x)).join('')}</div><p id="plus-say" role="status"></p></div></article>`;
     today.concat(rest).forEach(paint); finish(); sign();
     $('deck').scrollLeft = 0; onCard();
   }
   function paint(id) {
     const el = $('hc-' + id); if (!el) return;
     const f = document.activeElement, inside = el.contains(f), act = inside && f.dataset.act, v = inside && f.dataset.v;
-    el.querySelector('.hb').innerHTML = body[id]() + (LAST[id] && answered(id) ? `<p class="hope last">${LAST[id]}</p>` : '');
-    const on = !!mine.keep[pin(id)];
-    el.querySelector('footer').innerHTML = CARDS[id][0] === 'do' && !['habits', 'join'].includes(id) ? `<button type="button" class="keep" data-act="keep" data-v="${id}" aria-pressed="${on}">${on ? '✓ I’m doing this' : 'I’ll do this'}</button>` : '';
+    el.querySelector('.hb').innerHTML = (isFact(id) ? body.fact(id) : body[id]()) + (LAST[id] && answered(id) ? `<p class="hope last">${LAST[id]}</p>` : '');
     if (act) { const b = [...el.querySelectorAll(`[data-act="${act}"]`)].find((x) => x.dataset.v === v && !x.disabled) || el.querySelector('.hb button:not(:disabled), .hb a'); if (b) b.focus({ preventScroll: true }); }
     draw(id);
   }
-  const pin = (id) => place.name + '|' + place.admin + '|' + id;
   const arts = {};
   function stopArt() { Object.keys(arts).forEach((k) => { arts[k].stop(); delete arts[k]; }); }
   function draw(id) {
     const cv = $('hc-' + id).querySelector('canvas'); if (!cv) return;
     const k = cv.id.slice(3); if (arts[k]) arts[k].stop();
     if (k === 'spiral') { arts[k] = art.spiral(cv, Array.from({ length: 420 }, (_, i) => ({ c: i })), { manual: 1 }); arts[k].set(250); }
-    if (k === 'flock') arts[k] = art.flock(cv);
-    if (k === 'pond') arts[k] = art.pond(cv);
-    if (k === 'rain') { arts[k] = art.rain(cv); arts[k].set(1); }
-    if (k === 'impact') { arts[k] = art.crowd(cv); arts[k].set(people(info.ppl || 0)); }
-    if (k === 'kelp' || k === 'marsh') { arts[k] = art[k](cv); arts[k].set(.15); }
-    if (k === 'reef') arts[k] = art.reef(cv, (n) => { $('reef-read').textContent = n + (n === 1 ? ' oyster, up to ' : ' oysters, up to ') + (n * 50).toLocaleString('en-US') + ' gallons a day'; });
   }
   function sprout(n) {
     const pairs = Math.min(5, Math.ceil(n / 2)), top = 104 - Math.min(9, n) * 9;
@@ -294,7 +332,7 @@ HE.home = (() => {
     const s = streak(), d = doneToday(), done = today.every((id) => d.seen[id]);
     const n = Object.values(mine.days).filter((x) => x.full).length, me = (packFor(place) || { short: place.name }).short;
     const race = [me].concat(HE.packs.city.map((c) => c.short).filter((c) => c !== me)).slice(0, 3);
-    $('finish').innerHTML = `${sprout(n)}<h3>${done ? (s > 1 ? s + ' days in a row' : 'Your seed is planted') : 'Swipe today’s five to grow your sprout'}</h3>${done ? `<p class="hope">${DAYLINES[dayNo() % DAYLINES.length]}</p>` : ''}<p>${done ? 'Come back tomorrow & your sprout grows a little more.' : 'Everyone in ' + esc(me) + ' gets the same five & the same alerts today.'}</p><ul class="race">${race.map((c, k) => `<li class="${k ? '' : 'me'}"><span>${esc(c)}</span><small>${k ? 'waiting' : n + (n === 1 ? ' seed from you' : ' seeds from you')}</small></li>`).join('')}</ul><p class="note">City against city starts when sign-ups open. Every finished five will plant a seed for your city.</p><div class="row">${btn('shareDay', '', 'Share today', 'solid')}${btn('more', '', 'Keep exploring')}</div>`;
+    $('finish').innerHTML = `${sprout(n)}<h3>${done ? (s > 1 ? s + ' days in a row' : 'Your seed is planted') : 'Finish today to grow your sprout'}</h3>${done ? `<p class="hope">${DAYLINES[dayNo() % DAYLINES.length]}</p>` : ''}<p>${done ? 'Come back tomorrow & your sprout grows a little more.' : 'Everyone in ' + esc(me) + ' gets the same street, habits & alerts today.'}</p><ul class="race">${race.map((c, k) => `<li class="${k ? '' : 'me'}"><span>${esc(c)}</span><small>${k ? 'waiting' : n + (n === 1 ? ' seed from you' : ' seeds from you')}</small></li>`).join('')}</ul><p class="note">City against city starts when sign-ups open. Every finished day will plant a seed for your city.</p><div class="row">${btn('shareDay', '', 'Share today', 'solid')}${btn('more', '', 'Keep exploring')}</div>`;
   }
   function sign(ok, err) {
     $('sign').innerHTML = ok ? `<h3>Thanks, ${esc(ok)}</h3><p>In the real app, a login link would be on its way to your inbox. This is a preview, so nothing was saved or sent.</p>` : `<h3>Save your streak & your city</h3><form id="sign-form" novalidate><label for="su-name">Name</label><input id="su-name" autocomplete="given-name" maxlength="60"><label for="su-mail">Email</label><input id="su-mail" type="email" autocomplete="email" maxlength="120"><p id="su-err" class="err" role="alert">${err || ''}</p><button class="btn solid">Sign up</button></form><p class="note">No password. We’d email you a link to log in. This is a preview, so nothing you type is saved or sent.</p>`;
@@ -312,28 +350,21 @@ HE.home = (() => {
   }
   const go = (i) => { const d = $('deck'), c = cards()[Math.max(0, Math.min(cards().length - 1, i))]; d.scrollTo({ left: c.offsetLeft + c.offsetWidth / 2 - d.clientWidth / 2, behavior: art.still ? 'auto' : 'smooth' }); };
 
-  function step(s) { ['ask', 'fact', 'page', 'join'].forEach((id) => { $(id).hidden = id !== s; }); document.body.dataset.step = s; $('tabs').hidden = s !== 'page' && s !== 'join'; [...$('tabs').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s))); $('city').hidden = s === 'ask'; if (place) $('city').textContent = place.name; }
-  function fact() {
-    const h = info.heat, el = $('fact-body');
-    if (h === undefined) { el.innerHTML = wait; return; }
-    if (h === null) { el.innerHTML = `<h2>${esc(place.name)}</h2><p>The temperature record isn’t answering right now, but the rest of your page is ready.</p>`; return; }
-    const w = warming(h.data);
-    el.innerHTML = `<div><h2>${esc(place.name)}</h2>${w.by > .1 ? `<p class="huge">${deg(w.by, 1)}</p><p>warmer on average in ${w.c} to ${w.d} than in ${w.a} to ${w.b}.</p>` : `<p>Average temperatures in ${w.c} to ${w.d} were about the same as in ${w.a} to ${w.b}.</p>`}<p class="note">Every seed is one year, from ${h.data[0].label} at the center to ${h.data[h.data.length - 1].label} at the edge. Red ran hotter.</p>${src('', h.src)}</div><canvas class="art" id="cv-fact" role="img" aria-label="A spiral of yearly temperatures, turning redder toward the edge"></canvas>`;
-    if (arts.fact) arts.fact.stop(); arts.fact = art.spiral($('cv-fact'), h.data);
-  }
+  function step(s) { ['ask', 'topics', 'page', 'join'].forEach((id) => { $(id).hidden = id !== s; }); document.body.dataset.step = s; $('tabs').hidden = s !== 'page' && s !== 'join'; [...$('tabs').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s))); $('city').hidden = s === 'ask'; if (place) $('city').textContent = place.name; }
   function drawCares() { $('cares').innerHTML = Object.keys(CARES).map((c) => `<button type="button" class="btn" data-act="care" data-v="${c}" aria-pressed="${cares.includes(c)}">${CARES[c]}</button>`).join(''); }
   function open(p, skip) {
     const t = ++token; stopArt(); place = p; info = {}; $('hits').hidden = true; $('q').value = '';
     history.replaceState(null, '', location.search + link(p));
     const set = (k, v, ids) => { if (t !== token) return; info[k] = v; if (!$('page').hidden) ids.forEach(paint); };
-    getHeat(p).catch(() => null).then((h) => { set('heat', h, ['gYear', 'heat']); if (t === token && !$('fact').hidden) fact(); });
+    getHeat(p).catch(() => null).then((h) => { set('heat', h, ['heat']); });
+    getToday(p).catch(() => null).then((x) => set('today', x, ['today']));
     if (p.iso === 'US') {
-      getNow(p).catch(() => null).then((a) => set('now', a, ['now']));
-      getRisk(p).catch(() => null).then((r) => { set('risk', r, ['gRisk', 'ready', 'speak', 'hazards']); return r ? getPast(r).catch(() => null) : null; }).then((d) => set('past', d, ['gPast']));
+      getNow(p).catch(() => null).then((a) => set('now', a, ['today']));
+      getRisk(p).catch(() => null).then((r) => { set('risk', r, ['hazards', 'gRisk']); return r ? getPast(r).catch(() => null) : null; }).then((d) => set('past', d, ['gPast']));
     } else info.risk = null;
-    drawCares();
-    if (skip) page(); else { step('fact'); fact(); scrollTo(0, 0); $('fact').focus({ preventScroll: true }); }
+    if (cares.length || skip) page(); else pickTopics();
   }
+  function pickTopics() { step('topics'); $('topics-h').textContent = 'What do you care about in ' + place.name + '?'; drawCares(); scrollTo(0, 0); }
   function page() { step('page'); build(); scrollTo(0, 0); save(); }
   function involved() {
     const id = cityId(), e = events(), o = HE.orgs[id];
@@ -346,29 +377,37 @@ HE.home = (() => {
   const acts = {
     pack: (v) => open(fromPack(HE.packs.city.find((c) => c.id === v))), hit: (v) => open(hits[+v]),
     care: (v) => { cares = cares.includes(v) ? cares.filter((c) => c !== v) : cares.concat(v); drawCares(); $('cares').querySelector(`[data-v="${v}"]`).focus(); },
-    go: page, change: () => { step('ask'); hero(); history.replaceState(null, '', location.pathname + location.search); $('q').focus(); },
+    topics: pickTopics, start: page, change: () => { step('ask'); homeArt(); history.replaceState(null, '', location.pathname + location.search); $('q').focus(); },
     view: (v) => { if (v === 'join') involved(); step(v); scrollTo(0, 0); if (v === 'page') onCard(); },
     prev: () => go(at() - 1), next: () => go(at() + 1), more: () => go(today.length + 2), retry: () => open(place, true),
-    keep: (v) => { const k = pin(v); if (mine.keep[k]) delete mine.keep[k]; else mine.keep[k] = Date.now(); save(); paint(v); },
     guess: (v) => { const [id, g] = v.split('|'); guessed(id); info.g[id] = g; paint(id); },
     slideGuess: (id) => { guessed(id); info.g[id] = +$('hc-' + id).querySelector('input').value; paint(id); },
     pin: (v) => { info.pin = v === '' ? null : +v; info.yr = +$('hc-heat').querySelector('input').value; paint('heat'); },
     hz: (v) => { info.hz = +v; paint('hazards'); }, river: (v) => { info.river = +v; paint('rivers'); }, impact: (v) => { info.act = +v; paint('impact'); },
-    bin: (v) => { info.bin = +v; if (+v === sortSet().items[info.q || 0][1]) info.score = (info.score || 0) + 1; paint('sorter'); },
-    nextItem: () => { info.q = (info.q || 0) + 1; info.bin = null; paint('sorter'); }, sortAgain: () => { info.q = 0; info.score = 0; info.bin = null; paint('sorter'); },
+    room: (v) => { info.room = v; info.street = info.say = info.item = null; paint('sorter'); },
+    deal: () => { info.deal = (info.deal || 0) + 1; info.street = info.say = info.item = null; paint('sorter'); },
+    item: (v) => { info.item = info.item === v ? null : v; info.say = null; paint('sorter'); },
+    bin: (v) => {
+      const s = street(), it = s.items.find((x) => x[0] === info.item);
+      if (!it) { info.say = 'Pick an item first.'; paint('sorter'); return; }
+      const ok = +v === it[1]; s.tried = s.tried || {};
+      if (ok) { if (!s.tried[it[0]]) s.first++; s.done[it[0]] = 1; info.item = null; }
+      s.tried[it[0]] = 1; info.say = ok ? `<b>Yes.</b> ${esc(it[2])}` : `<b>Not that one.</b> Try ${esc(it[0].toLowerCase())} in another bin.`; paint('sorter');
+    },
+    area: (v) => { info.area = v || null; info.hero = 0; paint('habits'); }, newHabits: () => { info.hero = (info.hero || 0) + 1; paint('habits'); }, noCar: () => { info.noCar = !info.noCar; paint('habits'); },
     habit: (v) => { if (mine.swaps[v]) delete mine.swaps[v]; else mine.swaps[v] = Date.now(); save(); paint('habits'); },
-    copyMsg: () => copy(message(), 'Copied'),
+    shop: (v) => { info.shop = v; paint('shop'); }, swap: (v) => { if (mine.swaps[v]) delete mine.swaps[v]; else mine.swaps[v] = Date.now(); save(); paint('shop'); },
     shareDay: () => { const s = streak(); copy(`Hour Eleven, ${place.name}: ${today.filter((x) => doneToday().seen[x]).length} of ${today.length} today${s > 1 ? ', ' + s + ' days in a row' : ''}. What’s happening in yours? ${location.origin}${location.pathname}${link(place)}`, 'Copied. Send it to someone.'); },
     plus: (v) => { $('plus-say').textContent = 'This is a preview, so nothing was charged. It would be $' + v + ' a year.'; },
   };
   const ranges = {
+    today: (v) => { info.ty = v; $('ty-read').innerHTML = tyRead(v); $('ty').querySelectorAll('i').forEach((b, i) => b.classList.toggle('on', i === v)); },
     heat: (v, el) => { info.yr = v; $('heat-read').innerHTML = heatRead(v); el.closest('.hb').querySelectorAll('.yrs i').forEach((b, i) => b.classList.toggle('on', i === v || i === info.pin)); },
-    rain: (v) => { arts.rain.set(v); $('v-rain').textContent = '+' + Math.round((Math.pow(1.07, v) - 1) * 100) + '%'; },
-    impact: (v) => { info.ppl = v; arts.impact.set(people(v)); $('imp-read').innerHTML = impRead(v); },
-    spiral: (v) => arts.spiral.set(v * 4.2), kelp: (v) => arts.kelp.set(v / 100), marsh: (v) => arts.marsh.set(v / 100),
+    impact: (v) => { info.ppl = v; $('imp-read').innerHTML = impRead(v); },
+    spiral: (v) => arts.spiral.set(v * 4.2),
   };
   let heroArt;
-  function hero() { if (heroArt) heroArt.stop(); heroArt = art.spiral($('cv-hero'), app.heatStored({ name: 'New York City' }).city[6].filter((x) => x != null).map((x) => ({ c: x / 100 }))); }
+  function homeArt() { if (heroArt) heroArt.stop(); heroArt = art.spiral($('cv-hero'), app.heatStored({ name: 'New York City' }).city[6].filter((x) => x != null).map((x) => ({ c: x / 100 }))); }
 
   function start() {
     const s = load(); cares = Array.isArray(s.cares) ? s.cares.filter((c) => CARES[c]) : []; if (s.mine) mine = Object.assign(mine, s.mine);
@@ -386,12 +425,10 @@ HE.home = (() => {
     const W = ['change', 'learn', 'evolve', 'take agency', 'be part of the solution']; let w = 0;
     if (!art.still) setInterval(() => { w = (w + 1) % W.length; $('can').textContent = W[w]; }, 2200); else $('can').textContent = 'take agency';
     const p = fromHash() || (s.place && s.place.name && isFinite(s.place.lat) && isFinite(s.place.lon) ? s.place : null);
-    if (p) open(p, true); else { step('ask'); hero(); }
-    window.addEventListener('hashchange', () => { const x = fromHash(); if (x && (!place || x.name !== place.name)) open(x, true); });
+    if (p) open(p); else { step('ask'); homeArt(); }
+    window.addEventListener('hashchange', () => { const x = fromHash(); if (x && (!place || x.name !== place.name)) open(x); });
   }
   return { start };
 })();
-// ?colors=a, b, c or d switches the palette while we choose
-document.documentElement.dataset.colors = (/[?&]colors=([abcd])/.exec(location.search) || [0, 'a'])[1];
 HE.home.start();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
