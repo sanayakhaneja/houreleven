@@ -1,10 +1,10 @@
-// Hour Eleven: Heat Meter and Extreme Weather Events.
+// Hour Eleven: page switching, Heat Meter and Extreme Weather Events. Our Home is in home.js.
 // Data lives in heat-data.js, weather-data.js and world-map.js; this file is the logic and the drawing.
 {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const chip = (act, v, label, on) => `<button type="button" class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${!!on}">${esc(label)}</button>`;
-const PAGES = { 'heat-meter': 'Heat Meter', 'extreme-weather': 'Extreme Weather' };
+const PAGES = { 'our-home': 'Our Home', 'heat-meter': 'Heat Meter', 'extreme-weather': 'Extreme Weather' };
 
 // Claude, when this view offers it: used for cities outside the built-in set and for translation.
 const claudeReady = window.claude && window.claude.use ? window.claude.use('sample').catch(() => null) : Promise.resolve(null);
@@ -12,7 +12,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(()
 
 class App {
   state = {
-    page: 'heat-meter',
+    page: 'our-home',
     rcCity: 'New York', rcPlace: null, rcQuery: '', rcSpan: '1 year', rcUnit: 'celsius', rcSource: 'openmeteo',
     pkCont: '', pkIso: '', // how far the place picker is drilled down: neither = continents, pkCont = countries, both = cities
     rcData: [], rcMode: '', rcStoredName: '', rcStoredKm: 0, rcSavedAt: 0, rcLoading: true, rcError: null,
@@ -1000,7 +1000,7 @@ class App {
       const link = $('nav-' + id);
       if (id === p) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     });
-    if (p === 'heat-meter') this.renderHeat(); else this.renderWeather();
+    if (p === 'heat-meter') this.renderHeat(); else if (p === 'extreme-weather') this.renderWeather();
     if (key && !document.contains(a)) {
       const again = [...document.querySelectorAll(`[data-act="${key[0]}"]`)].find((x) => x.dataset.v === key[1]);
       if (again) again.focus({ preventScroll: true });
@@ -1009,6 +1009,7 @@ class App {
   }
 
   act(name, v) {
+    if (name.startsWith('hm')) { HE.home.act(name, v); return; }
     const s = this.state;
     if (name === 'pkCont') this.openLevel(v, '');
     if (name === 'pkIso') this.openLevel(s.pkCont, v);
@@ -1029,8 +1030,11 @@ class App {
   }
 
   route(first) {
-    const id = location.hash.slice(1);
-    this.setState({ page: PAGES[id] ? id : 'heat-meter' });
+    const id = location.hash.slice(1).split('/')[0];
+    const page = PAGES[id] ? id : 'our-home';
+    this.setState({ page });
+    if (page === 'our-home') HE.home.enter();
+    if (page === 'heat-meter' && !this.rcToken) this.loadRc(); // the archive is only asked once someone opens this page
     if (!first) window.scrollTo(0, 0);
   }
 
@@ -1047,10 +1051,13 @@ class App {
     $('lang').innerHTML = this.langs.map((c) => `<option value="${c}">${this.langNames[c]}</option>`).join('');
     $('lang').addEventListener('change', (e) => { this.requested = {}; this.state.lang = e.target.value; document.documentElement.lang = e.target.value; this.applyLang(); });
     claudeReady.then((s) => { $('lang-box').hidden = !s; });
+    HE.home.init(this);
     this.route(true);
-    this.loadRc();
   }
 }
 
-new App().start();
+HE.app = new App();
+HE.app.start();
+// installable on a phone's home screen, and opens without a connection
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

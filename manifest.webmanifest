@@ -1,0 +1,29 @@
+{
+  "name": "Hour Eleven: Our Home",
+  "short_name": "Hour Eleven",
+  "description": "See how climate change is reaching your city, and what you can do about it.",
+  "id": "/",
+  "start_url": "/#our-home",
+  "display": "standalone",
+  "background_color": "#e6f2ea",
+  "theme_color": "#e6f2ea",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -2,16 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hour Eleven</title>
-<meta name="claude:search" content="Hour Eleven is a climate education site with two interactive pages. Heat Meter charts a city's temperature record over 1 to 100 years. Extreme Weather Events maps a city and lists the natural hazards growing there, the science behind them and recent events. Mint and deep green, with a navigation rail on the left.">
+<meta name="claude:search" content="Hour Eleven is a climate education site. Our Home builds a deck of cards for your city: live alerts, risks, bin rules and things to do. Heat Meter charts a city's temperature record over 1 to 100 years. Extreme Weather Events maps a city and lists the natural hazards growing there, the science behind them and recent events. Mint and deep green, with a navigation rail on the left.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#e6f2ea">
 </head>
 <body>
 <div id="app">
   <nav aria-label="Pages">
-    <a class="brand" href="#heat-meter" data-no-translate>Hour<br>Eleven</a>
+    <a class="brand" href="#our-home" data-no-translate>Hour<br>Eleven</a>
+    <a class="tab" id="nav-our-home" href="#our-home"><span class="ring"><svg width="30" height="30" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13.5L14 6l9 7.5"/><path d="M7.5 12v10h13V12"/><path d="M14 22v-5"/></svg></span>Our Home</a>
     <a class="tab" id="nav-heat-meter" href="#heat-meter"><span class="ring"><svg width="30" height="30" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M11.5 5.5a2.5 2.5 0 0 1 5 0V16a4 4 0 1 1-5 0Z"/><circle cx="14" cy="19.5" r="2" fill="currentColor"/><path d="M14 11V18"/></svg></span>Heat Meter</a>
     <a class="tab" id="nav-extreme-weather" href="#extreme-weather"><span class="ring"><svg width="30" height="30" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15Q6 9 12 9Q13 5 18 6Q23 7 22 13Q26 14 25 18Q24 21 20 21H9Q5 21 5 17.5Q5 15.5 6 15Z"/><path d="M13 22L11 26M17 22L15 26"/></svg></span>Extreme Weather</a>
     <div class="tools" data-no-translate>
@@ -21,7 +26,38 @@
   </nav>
 
   <main>
-    <section id="page-heat-meter" class="page narrow">
+    <section id="page-our-home" class="page" hidden>
+      <div id="hm-ask" class="ask">
+        <div class="hero"><div><p class="mark">Hour Eleven, Our Home</p><h1>Where is home?</h1>
+        <p class="lead">See how climate change is reaching your city, and what you can do about it.</p></div>
+        <svg class="house" viewBox="24 14 352 352" role="img" aria-label="A house filled with a hundred years of New York temperatures, one stripe a year, with a clock at eleven"><defs><clipPath id="hc"><path d="M200 24 366 168V340a16 16 0 0 1-16 16H50a16 16 0 0 1-16-16V168Z"/></clipPath></defs><g clip-path="url(#hc)"><rect x="40.0" y="20" width="3.5" height="340" fill="#cfe6d8"/><rect x="43.2" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="46.4" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="49.6" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="52.8" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="56.0" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="59.2" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="62.4" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="65.6" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="68.8" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="72.0" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="75.2" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="78.4" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="81.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="84.8" y="20" width="3.5" height="340" fill="#cfe6d8"/><rect x="88.0" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="91.2" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="94.4" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="97.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="100.8" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="104.0" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="107.2" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="110.4" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="113.6" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="116.8" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="120.0" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="123.2" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="126.4" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="129.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="132.8" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="136.0" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="139.2" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="142.4" y="20" width="3.5" height="340" fill="#cfe6d8"/><rect x="145.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="148.8" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="152.0" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="155.2" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="158.4" y="20" width="3.5" height="340" fill="#cfe6d8"/><rect x="161.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="164.8" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="168.0" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="171.2" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="174.4" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="177.6" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="180.8" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="184.0" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="187.2" y="20" width="3.5" height="340" fill="#cfe6d8"/><rect x="190.4" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="193.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="196.8" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="200.0" y="20" width="3.5" height="340" fill="#cfe6d8"/><rect x="203.2" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="206.4" y="20" width="3.5" height="340" fill="#cfe6d8"/><rect x="209.6" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="212.8" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="216.0" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="219.2" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="222.4" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="225.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="228.8" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="232.0" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="235.2" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="238.4" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="241.6" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="244.8" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="248.0" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="251.2" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="254.4" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="257.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="260.8" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="264.0" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="267.2" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="270.4" y="20" width="3.5" height="340" fill="#14483f"/><rect x="273.6" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="276.8" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="280.0" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="283.2" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="286.4" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="289.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="292.8" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="296.0" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="299.2" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="302.4" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="305.6" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="308.8" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="312.0" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="315.2" y="20" width="3.5" height="340" fill="#14483f"/><rect x="318.4" y="20" width="3.5" height="340" fill="#6fae98"/><rect x="321.6" y="20" width="3.5" height="340" fill="#a9d3c1"/><rect x="324.8" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="328.0" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="331.2" y="20" width="3.5" height="340" fill="#1f6b5a"/><rect x="334.4" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="337.6" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="340.8" y="20" width="3.5" height="340" fill="#14483f"/><rect x="344.0" y="20" width="3.5" height="340" fill="#14483f"/><rect x="347.2" y="20" width="3.5" height="340" fill="#3f8a77"/><rect x="350.4" y="20" width="3.5" height="340" fill="#14483f"/><rect x="353.6" y="20" width="3.5" height="340" fill="#14483f"/><rect x="356.8" y="20" width="3.5" height="340" fill="#3f8a77"/></g><path d="M200 24 366 168V340a16 16 0 0 1-16 16H50a16 16 0 0 1-16-16V168Z" fill="none" stroke="#0f3b34" stroke-width="5" stroke-linejoin="round"/><circle cx="200" cy="216" r="62" fill="#e6f2ea" stroke="#0f3b34" stroke-width="6.8"/><path d="M200 171.4V216L184.5 189.2" fill="none" stroke="#0f3b34" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <form id="hm-form" role="search"><input type="text" id="hm-q" aria-label="Your city" placeholder="Type your city" autocomplete="off"><button class="chip go">Go</button></form>
+        <div id="hm-hits" role="group" aria-label="Matching cities" aria-live="polite" hidden></div>
+        <div class="chips"><span class="or">Or start with</span><span class="chips" id="hm-packs"></span></div>
+      </div>
+      <div id="hm-fact" class="ask" tabindex="-1" hidden>
+        <div id="hm-fact-body" aria-live="polite"></div>
+        <h2 class="q">What do you care about most?</h2>
+        <p>Pick as many as you like. We’ll put those cards first.</p>
+        <div class="chips" id="hm-cares"></div>
+        <div class="chips"><button type="button" class="chip go" data-act="hmGo">Show me my city</button><button type="button" class="chip" data-act="hmChange">Change city</button></div>
+      </div>
+      <div id="hm-page" hidden>
+        <header class="hm-top">
+          <h1 id="hm-title"></h1>
+          <div class="chips">
+            <button type="button" class="chip" id="hm-v-deck" data-act="hmDeck" aria-pressed="true">Swipe</button><button type="button" class="chip" id="hm-v-grid" data-act="hmGrid" aria-pressed="false">See all</button>
+            <button type="button" class="chip" data-act="hmCares">What I care about</button><button type="button" class="chip" data-act="hmChange">Change city</button>
+          </div>
+        </header>
+        <div id="hm-deck" tabindex="0" role="group" aria-label="Your cards. Use the left and right arrow keys."></div>
+        <div id="hm-ctl"><button type="button" class="chip" id="hm-prev" data-act="hmPrev" aria-label="Previous card">←</button><div class="prog"><i id="hm-bar"></i></div><span id="hm-count"></span><button type="button" class="chip go" id="hm-next" data-act="hmNext" aria-label="Next card">→</button></div>
+        <p class="credit">This product uses the Federal Emergency Management Agency’s OpenFEMA API, but is not endorsed by FEMA. In an emergency, follow your local officials.</p>
+      </div>
+      <p id="hm-say" role="status"></p>
+    </section>
+
+    <section id="page-heat-meter" class="page narrow" hidden>
       <header class="title"><h1>Heat Meter</h1><p>Start with a continent, or type any city, to see how its temperature has changed</p></header>
 
       <div class="panel controls">
@@ -81,6 +117,8 @@
 <script src="heat-data.js"></script>
 <script src="weather-data.js"></script>
 <script src="world-map.js"></script>
+<script src="city-packs.js"></script>
+<script src="home.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
