@@ -31,7 +31,7 @@ HE.packs = {
       bins: ['Green bin', 'Blue bin', 'Black bin'],
       waste: { title: 'Food scraps go in the green bin', body: 'Food scraps and food-soiled paper go in with yard trimmings, and the green bin is collected every week. Leave out bags and utensils marked “compostable”: the city does not want them there.', act: 'Use the green bin for food scraps', url: 'https://sanitation.lacity.gov/programs/organics', src: 'LA Sanitation & Environment', checked: '2026-12-31' },
       alerts: { title: 'Sign up for NotifyLA', body: 'The city uses it for urgent instructions, such as evacuation orders. Register every phone in the house.', url: 'https://emergency.lacity.gov/notifyla', src: 'LA Emergency Management', checked: '2026-12-31' },
-      good: { title: 'LA stopped using coal power', body: 'The last coal plant supplying the city went offline in late 2025. A year earlier it still made 11% of LA’s electricity. New units there burn natural gas and are built to take hydrogen; the city’s goal is carbon-free power by 2035.', url: 'https://mayor.lacity.gov/news/coal-free-la-mayor-bass-announces-full-divestment-coal-city-power-supply-accelerating', src: 'City of Los Angeles, December 2025', checked: '2026-12-31' },
+      good: { title: 'LA stopped using coal power', body: 'The last coal plant supplying the city went offline in late 2025. A year earlier it still made 11% of LA’s electricity. New units there burn natural gas and are built to take hydrogen; the city’s goal is carbon-free power by 2035.', url: 'https://lacity.gov/news/los-angeles-officially-ends-its-use-coal-power', src: 'City of Los Angeles, December 2025', checked: '2026-12-31' },
     },
     {
       id: 'sf', name: 'San Francisco', short: 'San Francisco', admin: 'California', iso: 'US', lat: 37.77, lon: -122.42,
@@ -40,7 +40,23 @@ HE.packs = {
       bins: ['Green bin', 'Blue bin', 'Black bin'],
       waste: { title: 'Three bins, and everyone has to use them', body: 'Green is for food, soiled paper and plants. Blue is for recycling. Black is for trash. The usual mistake is a plastic bag in the green bin: it cannot be composted.', act: 'Keep plastic bags out of the green bin', url: 'https://sfenvironment.org/mandatory-recycling-and-composting-ordinance', src: 'San Francisco Environment Department', checked: '2026-12-31' },
       alerts: { title: 'Text your ZIP code to 888-777', body: 'That signs you up for AlertSF, the city’s official messages about floods, fires, power cuts and earthquakes.', url: 'https://www.sf.gov/sign-up-for-alertsf', src: 'SF Department of Emergency Management', checked: '2026-12-31' },
-      good: { title: 'Emissions are 48% below 1990', body: 'The city measured that for 2022, even though its population grew 12% over the same years. The next goal is a 61% cut by 2030.', url: 'https://www.sf.gov/news/san-francisco-announces-greenhouse-gas-emissions-remain-down-48-1990', src: 'City of San Francisco', checked: '2026-12-31' },
+      good: { title: 'Emissions are 48% below 1990', body: 'The city measured that for 2022, even though its population grew 12% over the same years. The next goal is a 61% cut by 2030.', url: 'https://www.sf.gov/news--san-francisco-announces-greenhouse-gas-emissions-remain-down-48-1990', src: 'City of San Francisco', checked: '2026-12-31' },
+    },
+    {
+      id: 'chi', name: 'Chicago', short: 'Chicago', admin: 'Illinois', iso: 'US', lat: 41.88, lon: -87.63,
+      also: ['chicago'], counties: ['17031'], area: 'Cook County',
+      waste: { title: 'Drop off food scraps for free', body: 'Any Chicago resident can use the city’s green carts, open every day from 7 AM to 7 PM. Sign up for the site nearest you, collect scraps in any container with a lid, and tip them in.', url: 'https://chicago.gov/city/en/sites/chicago-recycles/home/food-scrap-drop-off.html', src: 'City of Chicago', checked: '2026-12-31' },
+    },
+    {
+      id: 'sea', name: 'Seattle', short: 'Seattle', admin: 'Washington', iso: 'US', lat: 47.61, lon: -122.33,
+      also: ['seattle'], counties: ['53033'], area: 'King County',
+      bins: ['Food & yard waste', 'Recycling', 'Garbage'],
+      waste: { title: 'Food can’t go in the garbage here', body: 'Since 2015, Seattle homes have had to keep food and food-soiled paper out of the garbage. Pizza boxes, napkins and paper towels go in the food and yard waste cart too.', url: 'https://www.seattle.gov/utilities/services/food-and-yard/food-and-yard-waste-at-home', src: 'Seattle Public Utilities', checked: '2026-12-31' },
+    },
+    {
+      id: 'bos', name: 'Boston', short: 'Boston', admin: 'Massachusetts', iso: 'US', lat: 42.36, lon: -71.06,
+      also: ['boston'], counties: ['25025'], area: 'Suffolk County',
+      waste: { title: 'The city will pick up your food scraps, free', body: 'It’s for buildings with six units or fewer, and new sign-ups may join a waitlist. In a bigger building? Project Oscar bins around the city take food scraps day and night.', url: 'https://www.boston.gov/departments/public-works/curbside-food-waste-collection', src: 'City of Boston', checked: '2026-12-31' },
     },
   ],
 };

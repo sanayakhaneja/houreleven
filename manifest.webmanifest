@@ -1,12 +1,12 @@
 {
   "name": "Hour Eleven: Our Home",
   "short_name": "Hour Eleven",
-  "description": "See how climate change is reaching your city, and what you can do about it.",
+  "description": "Five cards a day on how climate change is impacting your city, and what you can do about it.",
   "id": "/",
-  "start_url": "/#our-home",
+  "start_url": "/",
   "display": "standalone",
-  "background_color": "#e6f2ea",
-  "theme_color": "#e6f2ea",
+  "background_color": "#dfe3d3",
+  "theme_color": "#dfe3d3",
   "icons": [
     {
       "src": "icon-192.png",
