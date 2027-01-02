@@ -1,0 +1,29 @@
+{
+  "name": "Hour Eleven: Our Home",
+  "short_name": "Hour Eleven",
+  "description": "Your city’s temperature, a bin game, one better habit and the day’s climate stories.",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#dcc3b2",
+  "theme_color": "#dcc3b2",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
